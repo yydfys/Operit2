@@ -136,13 +136,6 @@ fn main() {
             // Place the shared engine beside Cargo's executable and bridge artifacts.
             config.define("OPERIT_LOCAL_LLM_RUNTIME_DIR", profile_dir);
         }
-        let output = config.build();
-        let build = output.join("build");
-        let mut names = vec!["operit_local_llm"];
-        if !shared {
-            if llama { names.extend(["llama", "ggml", "ggml-cpu", "ggml-base"]); }
-            if mnn { names.push("MNN"); }
-        }
         /// Locates one exact native library filename in CMake's target output.
         fn find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
             let entries = std::fs::read_dir(dir).ok()?;
@@ -157,6 +150,36 @@ fn main() {
                 }
             }
             None
+        }
+        let output = config.build();
+        let build = output.join("build");
+        if windows {
+            let runtime = profile_dir.join("operit_local_llm.dll");
+            if !runtime.is_file() {
+                let built_runtime = find(&build, "operit_local_llm.dll").unwrap_or_else(|| {
+                    panic!(
+                        "native inference runtime missing: expected {} and no operit_local_llm.dll exists under {}",
+                        runtime.display(),
+                        build.display()
+                    )
+                });
+                std::fs::copy(&built_runtime, &runtime).unwrap_or_else(|error| {
+                    panic!(
+                        "failed to copy native inference runtime from {} to {}: {error}",
+                        built_runtime.display(),
+                        runtime.display()
+                    )
+                });
+            }
+        }
+        let mut names = vec!["operit_local_llm"];
+        if !shared {
+            if llama {
+                names.extend(["llama", "ggml", "ggml-cpu", "ggml-base"]);
+            }
+            if mnn {
+                names.push("MNN");
+            }
         }
         for name in names {
             let file = if target_env == "msvc" {
