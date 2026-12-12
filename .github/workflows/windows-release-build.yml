@@ -90,7 +90,10 @@ jobs:
       - name: Build and package Windows app
         if: inputs.products != 'cli'
         shell: pwsh
-        run: python tools/build_scripts/build_flutter_windows.py --enforce-lockfile
+        run: |
+          New-Item -ItemType Directory -Force tools/release/diagnostics | Out-Null
+          python -u tools/build_scripts/build_flutter_windows.py --enforce-lockfile 2>&1 | Tee-Object -FilePath tools/release/diagnostics/windows-app-build.log
+          exit $LASTEXITCODE
 
       - name: Build and package Windows CLI
         if: inputs.products != 'app'
@@ -114,3 +117,14 @@ jobs:
           path: tools/release/dist/operit2-cli-windows-*.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Windows build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operit2-windows-diagnostics-${{ github.run_id }}
+          path: |
+            tools/release/diagnostics/
+            apps/flutter/app/build/windows/x64/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 7

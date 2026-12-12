@@ -54,7 +54,7 @@ def main() -> int:
     apply_app_build_options(args)
     prepare_plugin_assets(flutter_assets=True)
     flutter_pub_get(enforce_lockfile=args.enforce_lockfile)
-    command = [flutter_command(), "build", "windows", "--release", "--no-pub"]
+    command = [flutter_command(), "build", "windows", "--release", "--no-pub", "--verbose"]
     command.extend(flutter_build_options(args))
     if args.build_name:
         command.extend(["--build-name", args.build_name])

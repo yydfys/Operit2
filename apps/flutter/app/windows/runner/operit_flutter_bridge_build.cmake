@@ -42,13 +42,18 @@ if(OPERIT_BUILD_CONFIG STREQUAL "Debug")
   set(OPERIT_CARGO_PDB "${OPERIT_FLUTTER_BRIDGE_CRATE}/target/debug/operit_flutter_bridge.pdb")
 endif()
 
+file(MAKE_DIRECTORY "${OPERIT_REPO_ROOT}/tools/release/diagnostics")
+message(STATUS "Building Operit Rust bridge: ${OPERIT_CARGO_EXECUTABLE} ${OPERIT_CARGO_ARGS}")
 execute_process(
   COMMAND "${CMAKE_COMMAND}" -E env ${OPERIT_CARGO_ENV}
     "${OPERIT_PLUGIN_SYNC_PYTHON}" "${OPERIT_REPO_ROOT}/tools/build_scripts/cargo_build.py"
     "${OPERIT_CARGO_EXECUTABLE}" ${OPERIT_CARGO_ARGS}
   WORKING_DIRECTORY "${OPERIT_FLUTTER_BRIDGE_CRATE}"
   RESULT_VARIABLE OPERIT_CARGO_RESULT
+  OUTPUT_FILE "${OPERIT_REPO_ROOT}/tools/release/diagnostics/bridge-cargo-stdout.log"
+  ERROR_FILE "${OPERIT_REPO_ROOT}/tools/release/diagnostics/bridge-cargo-stderr.log"
 )
+message(STATUS "Operit Rust bridge exit code: ${OPERIT_CARGO_RESULT}")
 if(NOT OPERIT_CARGO_RESULT EQUAL 0)
   message(FATAL_ERROR "operit flutter bridge ${OPERIT_CARGO_LABEL} build failed: ${OPERIT_CARGO_RESULT}")
 endif()
