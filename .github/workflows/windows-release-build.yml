@@ -1,3 +1,4 @@
+# Windows graphical app and CLI release workflow.
 name: Windows Release Build
 
 on:
