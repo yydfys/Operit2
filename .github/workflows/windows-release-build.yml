@@ -79,7 +79,7 @@ jobs:
 
       - name: Install LLVM
         shell: pwsh
-        run: choco install llvm --no-progress --limit-output --yes
+        run: choco install llvm --version=23.1.7 --no-progress --limit-output --yes
 
       - name: Install .NET SDK for MSI packaging
         if: inputs.products != 'cli'
@@ -88,6 +88,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Build and package Windows app
+        id: app_build
         if: inputs.products != 'cli'
         shell: pwsh
         run: |
@@ -101,7 +102,7 @@ jobs:
         run: python tools/build_scripts/build_cli_windows.py --arches "${{ inputs.cli_arches }}"
 
       - name: Upload Windows app artifact
-        if: inputs.products != 'cli'
+        if: ${{ always() && inputs.products != 'cli' && steps.app_build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: operit2-windows-app-${{ github.sha }}
