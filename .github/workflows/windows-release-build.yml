@@ -79,7 +79,15 @@ jobs:
 
       - name: Install LLVM
         shell: pwsh
-        run: choco install llvm --version=23.1.7 --no-progress --limit-output --yes
+        run: |
+          $llvmVersion = '23.1.7'
+          $installer = Join-Path $env:RUNNER_TEMP "LLVM-$llvmVersion-win64.msi"
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/LLVM-$llvmVersion-win64.msi"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $process = Start-Process msiexec.exe -ArgumentList @('/i', $installer, '/qn', '/norestart') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "LLVM MSI installation failed with exit code $($process.ExitCode)" }
+          "$env:ProgramFiles\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "$env:ProgramFiles\LLVM\bin\clang-cl.exe" --version
 
       - name: Install .NET SDK for MSI packaging
         if: inputs.products != 'cli'
