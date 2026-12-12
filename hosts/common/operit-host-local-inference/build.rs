@@ -2,6 +2,7 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=OPERIT_ENABLE_LLAMA");
     println!("cargo:rerun-if-env-changed=OPERIT_ENABLE_MNN");
+    println!("cargo:rerun-if-env-changed=OPERIT_LOCAL_LLM_RUNTIME_DIR");
     let llama = enabled("OPERIT_ENABLE_LLAMA");
     let mnn = enabled("OPERIT_ENABLE_MNN");
     println!("cargo:rerun-if-changed=native");
@@ -132,9 +133,13 @@ fn main() {
             .ancestors()
             .nth(3)
             .expect("Cargo OUT_DIR must be under the profile build directory");
+        let runtime_dir = std::env::var_os("OPERIT_LOCAL_LLM_RUNTIME_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| profile_dir.to_path_buf());
         if shared {
-            // Place the shared engine beside Cargo's executable and bridge artifacts.
-            config.define("OPERIT_LOCAL_LLM_RUNTIME_DIR", profile_dir);
+            // Honor an explicit staging contract, otherwise keep the runtime beside
+            // Cargo artifacts as determined from this crate's OUT_DIR.
+            config.define("OPERIT_LOCAL_LLM_RUNTIME_DIR", &runtime_dir);
         }
         /// Locates one exact native library filename in CMake's target output.
         fn find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
@@ -154,7 +159,7 @@ fn main() {
         let output = config.build();
         let build = output.join("build");
         if windows {
-            let runtime = profile_dir.join("operit_local_llm.dll");
+            let runtime = runtime_dir.join("operit_local_llm.dll");
             if !runtime.is_file() {
                 let built_runtime = find(&build, "operit_local_llm.dll").unwrap_or_else(|| {
                     panic!(

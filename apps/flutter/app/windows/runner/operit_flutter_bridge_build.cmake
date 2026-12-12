@@ -28,14 +28,20 @@ endif()
 
 if(OPERIT_BUILD_CONFIG STREQUAL "Debug")
   set(OPERIT_CARGO_ARGS build --manifest-path "${OPERIT_FLUTTER_BRIDGE_CRATE}/Cargo.toml")
-  set(OPERIT_CARGO_DLL "${OPERIT_FLUTTER_BRIDGE_CRATE}/target/debug/operit_flutter_bridge.dll")
+  set(OPERIT_CARGO_OUTPUT_DIRECTORY "${OPERIT_FLUTTER_BRIDGE_CRATE}/target/debug")
+  set(OPERIT_CARGO_DLL "${OPERIT_CARGO_OUTPUT_DIRECTORY}/operit_flutter_bridge.dll")
   set(OPERIT_CARGO_LABEL Debug)
 else()
   set(OPERIT_CARGO_ARGS build --manifest-path "${OPERIT_FLUTTER_BRIDGE_CRATE}/Cargo.toml" --release)
-  set(OPERIT_CARGO_DLL "${OPERIT_FLUTTER_BRIDGE_CRATE}/target/release/operit_flutter_bridge.dll")
+  set(OPERIT_CARGO_OUTPUT_DIRECTORY "${OPERIT_FLUTTER_BRIDGE_CRATE}/target/release")
+  set(OPERIT_CARGO_DLL "${OPERIT_CARGO_OUTPUT_DIRECTORY}/operit_flutter_bridge.dll")
   set(OPERIT_CARGO_LABEL release)
 endif()
 
+# Put the native runtime beside the bridge DLL so Flutter staging has one stable path.
+file(MAKE_DIRECTORY "${OPERIT_CARGO_OUTPUT_DIRECTORY}")
+list(APPEND OPERIT_CARGO_ENV
+  "OPERIT_LOCAL_LLM_RUNTIME_DIR=${OPERIT_CARGO_OUTPUT_DIRECTORY}")
 # Deploy the matching debug symbols beside the loaded DLL for Rust stack resolution.
 list(APPEND OPERIT_CARGO_ARGS --features desktop-cli)
 if(OPERIT_BUILD_CONFIG STREQUAL "Debug")
@@ -57,7 +63,6 @@ message(STATUS "Operit Rust bridge exit code: ${OPERIT_CARGO_RESULT}")
 if(NOT OPERIT_CARGO_RESULT EQUAL 0)
   message(FATAL_ERROR "operit flutter bridge ${OPERIT_CARGO_LABEL} build failed: ${OPERIT_CARGO_RESULT}")
 endif()
-get_filename_component(OPERIT_CARGO_OUTPUT_DIRECTORY "${OPERIT_CARGO_DLL}" DIRECTORY)
 foreach(OPERIT_RUNTIME_DLL IN ITEMS
     "${OPERIT_CARGO_DLL}"
     "${OPERIT_CARGO_OUTPUT_DIRECTORY}/operit_local_llm.dll")

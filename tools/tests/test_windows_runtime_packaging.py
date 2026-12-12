@@ -90,8 +90,12 @@ class FlutterRuntimeStagingTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="operit-flutter-staging-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        self.capture = self.root / "runtime-dir.txt"
         self.cargo = self.root / ("cargo.cmd" if os.name == "nt" else "cargo")
-        self.cargo.write_text("@exit /b 0\n" if os.name == "nt" else "#!/bin/sh\nexit 0\n")
+        if os.name == "nt":
+            self.cargo.write_text("@echo %OPERIT_LOCAL_LLM_RUNTIME_DIR%>\"%OPERIT_TEST_CAPTURE_FILE%\"\n@exit /b 0\n")
+        else:
+            self.cargo.write_text("#!/bin/sh\necho \"$OPERIT_LOCAL_LLM_RUNTIME_DIR\" > \"$OPERIT_TEST_CAPTURE_FILE\"\nexit 0\n")
         self.cargo.chmod(0o755)
         self.crate = self.root / "crate"
         self.crate.mkdir()
@@ -99,6 +103,8 @@ class FlutterRuntimeStagingTests(unittest.TestCase):
 
     # Invoke the same deployment script that MSBuild runs after Cargo finishes.
     def stage(self, config):
+        environment = os.environ.copy()
+        environment["OPERIT_TEST_CAPTURE_FILE"] = str(self.capture)
         return subprocess.run([
             "cmake", f"-DOPERIT_BUILD_CONFIG={config}",
             f"-DOPERIT_CARGO_EXECUTABLE={self.cargo.as_posix()}",
@@ -107,7 +113,7 @@ class FlutterRuntimeStagingTests(unittest.TestCase):
             f"-DOPERIT_FLUTTER_BRIDGE_CRATE={self.crate.as_posix()}",
             f"-DOPERIT_OUTPUT_DIRECTORY={self.output.as_posix()}",
             "-P", str(REPO_ROOT / "apps/flutter/app/windows/runner/operit_flutter_bridge_build.cmake"),
-        ], capture_output=True, text=True, check=False)
+        ], capture_output=True, text=True, check=False, env=environment)
 
     # Debug, Release, and Profile must all deploy the DLL pair from their profile.
     def test_all_flutter_configurations_stage_both_runtime_dlls(self):
@@ -122,6 +128,7 @@ class FlutterRuntimeStagingTests(unittest.TestCase):
                     (source / name).write_bytes(payload + config.encode())
                 result = self.stage(config)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.capture.read_text().strip(), str(source))
                 for name in files:
                     self.assertEqual((self.output / name).read_bytes(), (source / name).read_bytes())
 
