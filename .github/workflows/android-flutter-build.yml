@@ -216,6 +216,15 @@ jobs:
           }
           python tools/build_scripts/build_flutter_android.py --build-name $version[0].Groups[1].Value --build-number $version[0].Groups[2].Value --enforce-lockfile
 
+      - name: Preserve Android APK when validation fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operit2-android-apk-debug-${{ github.sha }}
+          path: apps/flutter/app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Build and package Android module
         shell: pwsh
         run: python tools/build_scripts/build_android_module_release.py --enforce-lockfile
