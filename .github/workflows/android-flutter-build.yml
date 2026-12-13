@@ -178,6 +178,31 @@ jobs:
           path: tools/release/work/android-v8
           key: ${{ runner.os }}-${{ runner.arch }}-android-v8-${{ hashFiles('tools/build_scripts/prepare_android_v8.py', 'apps/flutter/native/operit-flutter-bridge/Cargo.lock') }}
 
+      - name: Install Android CMake in configured SDK
+        working-directory: apps/flutter/app/android
+        shell: pwsh
+        run: |
+          $sdkLine = Select-String -Path local.properties -Pattern '^sdk\.dir='
+          if (-not $sdkLine) {
+            throw "sdk.dir is missing from apps/flutter/app/android/local.properties"
+          }
+          $sdkPath = $sdkLine.Line.Substring('sdk.dir='.Length).Replace('\:', ':').Replace('\\', '\')
+          $sdkManager = Join-Path $sdkPath 'cmdline-tools/latest/bin/sdkmanager.bat'
+          if (-not (Test-Path -LiteralPath $sdkManager)) {
+            throw "Android SDK Manager was not found at $sdkManager"
+          }
+          & $sdkManager --sdk_root=$sdkPath 'cmake;3.22.1'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Android SDK Manager failed to install cmake;3.22.1 (exit $LASTEXITCODE)"
+          }
+          $cmake = Join-Path $sdkPath 'cmake/3.22.1/bin/cmake.exe'
+          if (-not (Test-Path -LiteralPath $cmake)) {
+            throw "CMake was not installed at the SDK path used by Gradle: $cmake"
+          }
+          & $cmake --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "CMake executable failed validation (exit $LASTEXITCODE)"
+          }
       - name: Build and package Android app
         shell: pwsh
         run: |
