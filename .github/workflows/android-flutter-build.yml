@@ -182,11 +182,15 @@ jobs:
         working-directory: apps/flutter/app/android
         shell: pwsh
         run: |
-          $sdkLine = Select-String -Path local.properties -Pattern '^sdk\.dir='
-          if (-not $sdkLine) {
-            throw "sdk.dir is missing from apps/flutter/app/android/local.properties"
+          $sdkPath = $env:ANDROID_SDK_ROOT
+          if ([string]::IsNullOrWhiteSpace($sdkPath)) {
+            $sdkPath = $env:ANDROID_HOME
           }
-          $sdkPath = $sdkLine.Line.Substring('sdk.dir='.Length).Replace('\:', ':').Replace('\\', '\')
+          if ([string]::IsNullOrWhiteSpace($sdkPath)) {
+            throw "ANDROID_SDK_ROOT and ANDROID_HOME are both unset on the runner"
+          }
+          $sdkPath = [System.IO.Path]::GetFullPath($sdkPath)
+          Write-Host "Using Android SDK at $sdkPath"
           $sdkManager = Join-Path $sdkPath 'cmdline-tools/latest/bin/sdkmanager.bat'
           if (-not (Test-Path -LiteralPath $sdkManager)) {
             throw "Android SDK Manager was not found at $sdkManager"
