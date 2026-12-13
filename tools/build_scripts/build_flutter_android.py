@@ -151,7 +151,8 @@ def verify_android_release_signatures(apk_path: Path, expected_signer: str) -> N
             if result.returncode:
                 raise RuntimeError(f"Invalid Android APK signature in {apk.name}: {result.stderr.strip()}")
             certificates = re.findall(
-                r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F: ]+)$", result.stdout, re.M,
+                r"^(?:Signer #\d+|V[23](?:\.\d+)? Signer:) certificate SHA-256 digest: ([0-9a-fA-F: ]+)\r?$",
+                result.stdout, re.M,
             )
             normalized_certificates = [
                 re.sub(r"[^0-9a-fA-F]", "", certificate).lower() for certificate in certificates
