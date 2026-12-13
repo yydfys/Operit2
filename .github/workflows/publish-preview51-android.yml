@@ -1,0 +1,79 @@
+name: Publish Preview 51 Android artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/android-preview51-build-tools
+    paths:
+      - .github/workflows/publish-preview51-android.yml
+
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: operit2-release-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download verified APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49090779276
+          name: operit2-android-7372eecca1d725f7c927f3550136558545ec63b1
+          path: release
+      - name: Download verified module artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49090779276
+          name: operit2-android-module-7372eecca1d725f7c927f3550136558545ec63b1
+          path: release
+      - name: Verify exact release file hashes
+        working-directory: release
+        run: |
+          echo '9120e25e16e097ee639fccfa079fc28c7b3702b299122b0061fcca6019d53a85  operit2-app-android-arm64-v8a-2.0.0-preview.51.apk' | sha256sum --check --strict
+          echo 'b9ac0c9d83a64a9d89389dc7d0fab4f66eedbc2ab60ef87a5f7afef8b52fee9d  operit2-module-android-arm64-v8a-2.0.0-preview.51.zip' | sha256sum --check --strict
+      - name: Upload and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import hashlib, json, os, subprocess, time
+          from pathlib import Path
+          names = [
+              'operit2-app-android-arm64-v8a-2.0.0-preview.51.apk',
+              'operit2-module-android-arm64-v8a-2.0.0-preview.51.zip',
+          ]
+          def lookup(name):
+              release = json.loads(subprocess.check_output(
+                  ['gh', 'api', 'repos/' + os.environ['GH_REPO'] + '/releases/tags/v2.0.0-preview.51'], timeout=60))
+              return next((a for a in release['assets'] if a['name'] == name), None)
+          def verify(asset, path, digest):
+              if asset['state'] != 'uploaded' or asset['size'] != path.stat().st_size or asset.get('digest') != digest:
+                  raise RuntimeError('Remote asset does not match verified file: ' + path.name)
+              print('REMOTE VERIFIED', path.name, digest, flush=True)
+          for name in names:
+              path = Path('release', name)
+              expected = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+              for attempt in range(4):
+                  try:
+                      asset = lookup(name)
+                      if asset:
+                          verify(asset, path, expected)
+                          break
+                      subprocess.run(['gh', 'release', 'upload', 'v2.0.0-preview.51', str(path)], check=True, timeout=600)
+                      asset = lookup(name)
+                      if asset:
+                          verify(asset, path, expected)
+                          break
+                  except (subprocess.SubprocessError, OSError) as error:
+                      print('Upload/query attempt', attempt + 1, 'failed:', error, flush=True)
+                  if attempt < 3:
+                      time.sleep(10 * (attempt + 1))
+              else:
+                  raise RuntimeError('Remote verification did not complete: ' + name)
