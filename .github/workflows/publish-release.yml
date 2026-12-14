@@ -34,13 +34,14 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.full_only && 'ubuntu-24.04' || 'windows-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_revision }}
       - name: Overlay release tooling from default branch
+        shell: bash
         run: |
           git fetch --depth=1 origin ${{ github.event.repository.default_branch }}
           git checkout FETCH_HEAD -- tools/release
@@ -48,6 +49,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Prepare and publish verified packages
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
