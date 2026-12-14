@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 
 // Originally imported from Operit 1. Availability is measured per artifact.
 const MIRRORS: &[&str] = &[
+    "https://gh-proxy.com/",
     "https://ghfast.top/",
+    "http://proxy.v2gh.com/",
     "https://ghproxy.net/",
     "https://gh-proxy.com/",
     "https://gh.h233.eu.org/",

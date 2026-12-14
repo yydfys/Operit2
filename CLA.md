@@ -8,7 +8,7 @@
 
 ## 1. 协议主体与贡献范围
 
-“你”指签署本协议的个人，或由有权代表其签署的人员所代表的法人或其他组织。“项目维护者”指 Operit2 仓库（<https://github.com/AAswordman/Operit2>）所有者、GitHub 账号 AAswordman 的持有人。
+“你”指签署本协议的个人，或由有权代表其签署的人员所代表的法人或其他组织。“项目维护者”指 Operit2 仓库（<https://github.com/yydfys/Operit2>）所有者、GitHub 账号 yydfys 的持有人。
 
 “贡献”指你有意提交给 Operit2、供项目纳入或使用的原创代码、文档、测试、设计及其他材料，包括通过 Pull Request、Issue 或维护者指定渠道提交的内容。明确标注为“非贡献 / Not a Contribution”的材料不属于本协议的贡献。
 

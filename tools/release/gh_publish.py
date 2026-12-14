@@ -11,9 +11,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/build_scripts"))
 from release_artifacts import file_sha256, release_version, validate_release_assets
+SOURCE_REPO = "yydfys/Operit2"
+PATCH_REPO = SOURCE_REPO
 
-SOURCE_REPO = "AAswordman/Operit2"
-PATCH_REPO = "AAswordman/Operit2-nightly"
 
 
 # Runs gh with its current authenticated session and retains structured output.
@@ -30,12 +30,12 @@ def gh(*args: str, payload: dict | None = None) -> str:
 
 # Verifies all assets before creating a draft, then publishes the complete set atomically.
 def publish(dist: Path, repo: str, draft: bool, notes: str | None = None,
-            source_revision: str | None = None, check_only: bool = False, patch_only: bool = False) -> str:
+            source_revision: str | None = None, check_only: bool = False,
+            patch_only: bool = False, full_only: bool = False) -> str:
+
     version = release_version()
-    if repo == PATCH_REPO and not patch_only:
-        raise ValueError("The patch repository accepts only manifests and patches")
-    if repo != (PATCH_REPO if patch_only else SOURCE_REPO):
-        raise ValueError("Publish full installers to Operit2 and patches to Operit2-nightly")
+    if repo != SOURCE_REPO:
+        raise ValueError(f"Publish releases to {SOURCE_REPO}")
     assets = sorted(path for path in dist.iterdir() if path.is_file())
     if patch_only:
         manifests = [path for path in assets if path.name.endswith(".update.json")
@@ -44,8 +44,9 @@ def publish(dist: Path, repo: str, draft: bool, notes: str | None = None,
         for manifest in manifests:
             selected.update(patch["assetName"] for patch in json.loads(manifest.read_text(encoding="utf-8"))["patches"])
         assets = [path for path in assets if path.name in selected]
-    else:
+    elif full_only:
         assets = [path for path in assets if not path.name.endswith((".update.json", ".patch.gz"))]
+
     if not assets:
         raise ValueError("No staged release assets")
     validate_release_assets(assets)
@@ -60,8 +61,8 @@ def publish(dist: Path, repo: str, draft: bool, notes: str | None = None,
     revision = source_revision or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if len(revision) != 40 or any(char not in "0123456789abcdef" for char in revision):
         raise ValueError("Source revision must be a full Git commit SHA")
-    description = ("Incremental patches only. Keep the exact original installer for your installed version."
-                   if patch_only else "Full installers. Incremental patches are published in Operit2-nightly.")
+    description = ("Incremental patches and update manifests for Operit2."
+                   if patch_only else "Full installers and incremental updates for Operit2.")
     body = (f"Operit2 {version}\n\nSource: https://github.com/{SOURCE_REPO}/tree/{revision}\n\n"
             + (notes or description))
     if check_only:
@@ -79,11 +80,13 @@ def publish(dist: Path, repo: str, draft: bool, notes: str | None = None,
             gh("release", "upload", tag, str(asset), "--repo", repo, "--clobber")
         remote = json.loads(gh("release", "view", tag, "--repo", repo, "--json", "assets"))
         published = {asset["name"]: asset for asset in remote["assets"]}
-        if set(published) != {asset.name for asset in assets}:
-            raise ValueError("Draft contains unexpected or missing assets; inspect the draft before retrying")
+        requested = {asset.name for asset in assets}
+        if not requested.issubset(published):
+            raise ValueError("Draft is missing staged assets; inspect the draft before retrying")
         for asset in assets:
             if published[asset.name].get("digest") != "sha256:" + file_sha256(asset):
                 raise ValueError(f"GitHub asset digest mismatch: {asset.name}")
+
         if not draft:
             gh("release", "edit", tag, "--repo", repo, "--draft=false")
     return f"https://github.com/{repo}/releases/tag/{tag}"
@@ -96,16 +99,17 @@ def main() -> None:
     parser.add_argument("--dist", type=Path, default=ROOT / "tools/release/dist")
     parser.add_argument("--draft", action="store_true")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--patch-only", dest="patch_only", action="store_true", default=True,
-                      help="Publish only nonempty manifests and patches (default)")
+    mode.add_argument("--patch-only", dest="patch_only", action="store_true",
+                      help="Publish only nonempty manifests and patches")
     mode.add_argument("--full", dest="patch_only", action="store_false",
-                      help="Explicitly publish full installers to the source repository")
+                      help="Publish full installers and any staged update assets")
+    parser.set_defaults(patch_only=False)
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--notes-file", type=Path)
     parser.add_argument("--source-revision")
     args = parser.parse_args()
     notes = args.notes_file.read_text(encoding="utf-8") if args.notes_file else None
-    repo = args.repo or (PATCH_REPO if args.patch_only else SOURCE_REPO)
+    repo = args.repo or SOURCE_REPO
     print(publish(args.dist, repo, args.draft, notes, args.source_revision, args.check_only, args.patch_only))
 
 

@@ -20,12 +20,12 @@ import '../components/SettingsSatinControls.dart';
 
 final Uri _websiteUri = Uri.parse('https://operit.app');
 final Uri _wikiUri = Uri.parse('https://luojiaping.github.io/Operit2-wiki/');
-final Uri _projectUri = Uri.parse('https://github.com/AAswordman/Operit2');
+final Uri _projectUri = Uri.parse('https://github.com/yydfys/Operit2');
 const String _contactEmail = 'aaswordsman@operit.app';
 final Uri _qqChannelUri = Uri.parse('https://pd.qq.com/g/OperitAI2025/');
 const String _qqChannelId = '#腾讯频道：OperitAI2025';
 
-/// Maintainer and contributor roster sourced from AAswordman/Operit2 GitHub
+/// Maintainer and contributor roster sourced from yydfys/Operit2 GitHub
 /// contributors and repository commit history (avatars cached under assets).
 class _OperitMaintainer {
   const _OperitMaintainer({
@@ -1382,7 +1382,7 @@ class _ProjectLinksSection extends StatelessWidget {
         const SizedBox(height: 10),
         _MergedSourceLicenseBar(
           sourceTitle: l10n.aboutSource,
-          sourceSubtitle: 'github.com/AAswordman/Operit2',
+          sourceSubtitle: 'github.com/yydfys/Operit2',
           licenseTitle: l10n.aboutLicenses,
           licenseTag: 'AGPL-3.0',
           onOpenSource: () => _launchExternalUri(context, _projectUri),

@@ -48,49 +48,28 @@ fn removeRetainedBase(fixture: &Fixture, release: &ReleaseInfo, current: &str) {
         )
         .unwrap();
 }
-
-/// Discovery combines both repositories and downloads patches from their authenticated source.
+/// Discovery selects a release whose full package and authenticated patches share one repository.
 #[tokio::test]
 async fn discovery_selects_patch_only_newer_release_and_authenticates_its_manifest() {
-    use operit_util::GithubReleaseUtil::{
-        FullUpdateChannel, FullUpdateStatus, FullUpdateTarget, GithubReleaseUtil,
-    };
+    use operit_util::GithubReleaseUtil::{FullUpdateStatus, FullUpdateTarget, GithubReleaseUtil};
     let mut fixture = Fixture::new();
     let (release, original_http, current) = fixture.network(true, false);
     let manifest = release.updateManifest.as_ref().unwrap();
-    let patch_url = manifest.url.replace("/Operit2/", "/Operit2-nightly/");
     let metadata = serde_json::json!([{
-        "tag_name": format!("v{}", release.version), "body": "patch only",
-        "html_url": "patches", "draft": false, "prerelease": true,
+        "tag_name": format!("v{}", release.version), "body": "full and patch assets",
+        "html_url": "release", "draft": false, "prerelease": true,
         "assets": [
-            {"name": manifest.name, "browser_download_url": patch_url, "digest": manifest.digest},
+            {"name": release.assetName, "browser_download_url": release.downloadUrl,
+             "digest": release.packageSha256},
+            {"name": manifest.name, "browser_download_url": manifest.url, "digest": manifest.digest},
             {"name": release.patchAssetNames[0], "browser_download_url": "unused", "digest": null}
         ]
     }]);
-    let full_metadata = serde_json::json!([{
-        "tag_name": format!("v{}", release.version), "body": "full installer",
-        "html_url": "source", "draft": false, "prerelease": true,
-        "assets": [{"name": release.assetName, "browser_download_url": release.downloadUrl,
-                    "digest": release.packageSha256}]
-    }]);
-    let mut bodies: std::collections::BTreeMap<_, _> = original_http
-        .bodies
-        .iter()
-        .map(|(url, body)| {
-            let url = if url.ends_with(".update.json") || url.ends_with(".patch.gz") {
-                url.replace("/Operit2/", "/Operit2-nightly/")
-            } else {
-                url.clone()
-            };
-            (url, body.clone())
-        })
-        .collect();
-    for (repo, data) in [("Operit2", full_metadata), ("Operit2-nightly", metadata)] {
-        bodies.insert(
-            format!("https://api.github.com/repos/AAswordman/{repo}/releases?page=1&per_page=30"),
-            serde_json::to_vec(&data).unwrap(),
-        );
-    }
+    let mut bodies = original_http.bodies.clone();
+    bodies.insert(
+        "https://api.github.com/repos/yydfys/Operit2/releases?page=1&per_page=30".into(),
+        serde_json::to_vec(&metadata).unwrap(),
+    );
     let http = Arc::new(HttpFixture {
         bodies,
         requests: std::sync::Mutex::new(Vec::new()),
@@ -107,20 +86,10 @@ async fn discovery_selects_patch_only_newer_release_and_authenticates_its_manife
     .unwrap()
     {
         FullUpdateStatus::Available(info) => info,
-        FullUpdateStatus::UpToDate => panic!("patch-only update was hidden"),
+        FullUpdateStatus::UpToDate => panic!("patch update was hidden"),
     };
     assert_eq!(discovered.version, release.version);
     assert!(discovered.fullPackageAvailable);
-    let patch_only = GithubReleaseUtil::fetchLatestReleaseInfo(
-        "AAswordman",
-        "Operit2-nightly",
-        FullUpdateTarget::app("android", "arm64-v8a").unwrap(),
-        FullUpdateChannel::Preview,
-    )
-    .await
-    .unwrap();
-    assert!(!patch_only.fullPackageAvailable);
-    assert_eq!(patch_only.version, release.version);
     let plan = planUpdate(
         discovered,
         current,
@@ -148,8 +117,9 @@ async fn discovery_selects_patch_only_newer_release_and_authenticates_its_manife
     assert_eq!(requests.len(), 5);
     assert!(requests[3..]
         .iter()
-        .all(|url| url.contains("/Operit2-nightly/")));
+        .all(|url| url.contains("github.com/yydfys/Operit2/")));
 }
+
 
 /// Authenticated metadata, full packages, and patches remain usable when only a mirror is reachable.
 #[tokio::test]
@@ -767,7 +737,7 @@ impl Fixture {
         let manifestHash = format!("{:x}", sha2::Sha256::digest(&metadata));
         let asset = &self.manifest.assetName;
         let url = format!(
-            "https://github.com/AAswordman/Operit2/releases/download/v{}/{asset}",
+            "https://github.com/yydfys/Operit2/releases/download/v{}/{asset}",
             self.manifest.version
         );
         let patchUrl = format!(

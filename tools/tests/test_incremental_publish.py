@@ -30,12 +30,22 @@ class IncrementalPublishTests(unittest.TestCase):
         prepare.prepare(self.dist, [])
         self.calls = []
         self.remote = {"assets": [{"name": self.package.name, "digest": "sha256:" + file_sha256(self.package)}]}
+        self.corrupt_upload_digest = False
 
     # Emulates gh metadata while preserving the full command order for assertions.
     def gh(self, *args, **kwargs):
         self.calls.append(args)
         if args[:2] == ("release", "list"):
             return "[]"
+        if args[:2] == ("release", "upload"):
+            asset = Path(args[3])
+            current = {item["name"]: item for item in self.remote["assets"]}
+            digest = "sha256:" + file_sha256(asset)
+            if self.corrupt_upload_digest:
+                digest = "sha256:" + "0" * 64
+            current[asset.name] = {"name": asset.name, "digest": digest}
+            self.remote = {"assets": list(current.values())}
+            return ""
         if args[:2] == ("release", "view"):
             return json.dumps(self.remote)
         if args[0] == "api":
@@ -50,11 +60,11 @@ class IncrementalPublishTests(unittest.TestCase):
         create = next(call for call in self.calls if call[:2] == ("release", "create"))
         self.assertIn("--draft", create)
         uploads = [Path(call[3]).name for call in self.calls if call[:2] == ("release", "upload")]
-        self.assertEqual(uploads, [self.package.name])
+        self.assertEqual(uploads, [self.package.name, self.package.name + ".update.json"])
 
     # GitHub digest disagreement leaves a hidden draft and never exposes the bad release.
     def test_digest_failure_keeps_release_hidden(self):
-        self.remote["assets"][0]["digest"] = "sha256:" + "0" * 64
+        self.corrupt_upload_digest = True
         with patch.object(gh_publish, "gh", side_effect=self.gh), self.assertRaisesRegex(ValueError, "digest mismatch"):
             gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, False, source_revision="a" * 40)
         self.assertFalse(any("--draft=false" in call for call in self.calls))
@@ -86,48 +96,64 @@ class IncrementalPublishTests(unittest.TestCase):
         uploads = [call for call in self.calls if call[:2] == ("release", "upload")]
         self.assertEqual(len(uploads), 1)
         self.assertEqual(self.calls[-1][-1], "--draft=false")
+        self.calls.clear()
+        self.remote = {"assets": [{"name": self.package.name, "digest": "sha256:" + file_sha256(self.package)}]}
+        with patch.object(gh_publish, "gh", side_effect=self.gh):
+            gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, True, source_revision="a" * 40, full_only=True)
+        uploads = [Path(call[3]).name for call in self.calls if call[:2] == ("release", "upload")]
+        self.assertEqual(uploads, [self.package.name])
+        self.assertFalse(any(call[:2] == ("release", "edit") and "--draft=false" in call for call in self.calls))
 
-    # Patch-only publication retains the original locally and uploads authenticated deltas only.
-    def test_patch_only_publication_excludes_full_packages_without_deleting_local_original(self):
+    # Patch-only and full-only stages append assets to the same hidden release.
+    def test_patch_only_stage_keeps_draft_and_combined_run_publishes_same_repository(self):
         base_dir = self.dist / "old"
         base_dir.mkdir()
         old = base_dir / "operit2-cli-windows-x86_64-1.0.0.zip"
         old.write_bytes(self.package.read_bytes() + b"old content")
         prepare.prepare(self.dist, [base_dir])
-        self.remote = {"assets": [{"name": path.name, "digest": "sha256:" + file_sha256(path)}
-                                  for path in self.dist.iterdir() if path.is_file() and path != self.package]}
+        staged = [path for path in self.dist.iterdir() if path.is_file() and path != self.package]
+        self.remote = {"assets": [{"name": path.name, "digest": "sha256:" + file_sha256(path)} for path in staged]}
         with patch.object(gh_publish, "gh", side_effect=self.gh):
-            gh_publish.publish(self.dist, gh_publish.PATCH_REPO, True, source_revision="a" * 40, patch_only=True)
+            gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, True, source_revision="a" * 40, patch_only=True)
         uploads = [Path(call[3]).name for call in self.calls if call[:2] == ("release", "upload")]
         self.assertNotIn(self.package.name, uploads)
-        self.assertEqual(set(uploads), {asset["name"] for asset in self.remote["assets"]})
         self.assertTrue(any(name.endswith(".patch.gz") for name in uploads))
         self.assertTrue(self.package.exists())
+        self.assertFalse(any(call[:2] == ("release", "edit") and "--draft=false" in call for call in self.calls))
         create = next(call for call in self.calls if call[:2] == ("release", "create"))
-        self.assertEqual(create[create.index("--repo") + 1], gh_publish.PATCH_REPO)
-        self.assertNotIn("--target", create)
+        self.assertEqual(create[create.index("--repo") + 1], gh_publish.SOURCE_REPO)
 
-        self.calls.clear()
-        self.remote = {"assets": [{"name": self.package.name, "digest": "sha256:" + file_sha256(self.package)}]}
+    # Every staged upload must be present and digest-verified, while older assets may remain.
+    def test_staged_asset_verification_allows_assets_from_prior_stage(self):
+        extra = {"name": "earlier-stage.apk.update.json", "digest": "sha256:" + "1" * 64}
+        self.remote = {"assets": [{"name": self.package.name, "digest": "sha256:" + file_sha256(self.package)}, extra]}
         with patch.object(gh_publish, "gh", side_effect=self.gh):
-            gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, True, source_revision="a" * 40)
-        uploads = [Path(call[3]).name for call in self.calls if call[:2] == ("release", "upload")]
-        self.assertEqual(uploads, [self.package.name])
+            gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, True, source_revision="a" * 40, full_only=True)
+        self.assertFalse(any(call[:2] == ("release", "edit") and "--draft=false" in call for call in self.calls))
+
 
     # An empty manifest cannot make a release discoverable without any transferable bytes.
     def test_patch_only_requires_an_actual_patch(self):
         with patch.object(gh_publish, "gh") as remote, self.assertRaisesRegex(ValueError, "No staged release assets"):
             gh_publish.publish(self.dist, gh_publish.PATCH_REPO, True, source_revision="a" * 40, patch_only=True)
         remote.assert_not_called()
-
-    # Incremental metadata must never create a version release in the source repository.
-    def test_source_repository_rejects_patch_publication_before_any_remote_call(self):
-        with patch.object(gh_publish, "gh") as remote, self.assertRaisesRegex(ValueError, "patches to Operit2-nightly"):
+    # Incremental metadata and full installers publish to the same release repository.
+    def test_source_repository_accepts_patch_publication(self):
+        base_dir = self.dist / "old"
+        base_dir.mkdir()
+        (base_dir / "operit2-cli-windows-x86_64-1.0.0.zip").write_bytes(self.package.read_bytes() + b"old content")
+        prepare.prepare(self.dist, [base_dir])
+        staged = [path for path in self.dist.iterdir() if path.is_file() and path != self.package]
+        self.remote = {"assets": [{"name": path.name, "digest": "sha256:" + file_sha256(path)} for path in staged]}
+        with patch.object(gh_publish, "gh", side_effect=self.gh):
             gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, True, source_revision="a" * 40, patch_only=True)
-        remote.assert_not_called()
+        uploads = [Path(call[3]).name for call in self.calls if call[:2] == ("release", "upload")]
+        self.assertTrue(any(name.endswith(".patch.gz") for name in uploads))
+        self.assertEqual(gh_publish.PATCH_REPO, gh_publish.SOURCE_REPO)
 
-    # Collected builds publish to separate repositories for combined, patch-only and full-only modes.
-    def test_collected_builds_route_packages_and_patches_to_their_repositories(self):
+    # Combined, patch-only and full-only collection stages all target the single release repository.
+    def test_collected_builds_route_packages_and_patches_to_the_same_repository(self):
+
         import archive
         import download_action_artifacts
         old = self.dist / "old"
@@ -135,8 +161,8 @@ class IncrementalPublishTests(unittest.TestCase):
         (old / "operit2-cli-windows-x86_64-1.0.0.zip").write_bytes(self.package.read_bytes() + b"old")
         history = self.dist / "history"
         archive.retain(old, history, "1.0.0")
-        for mode, expected in (({}, [(gh_publish.PATCH_REPO, True), (gh_publish.SOURCE_REPO, False)]),
-                               ({"patch_only": True}, [(gh_publish.PATCH_REPO, True)]),
+        for mode, expected in (({}, [(gh_publish.SOURCE_REPO, False)]),
+                               ({"patch_only": True}, [(gh_publish.SOURCE_REPO, True)]),
                                ({"full_only": True}, [(gh_publish.SOURCE_REPO, False)])):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
                 dist = Path(temporary)
@@ -154,18 +180,18 @@ class IncrementalPublishTests(unittest.TestCase):
                                   for call in publish.call_args_list], expected)
                 self.assertTrue((history / self.version / self.package.name).is_file())
 
-    # The separate patch repository must never receive complete installers.
-    def test_patch_repository_rejects_full_installers_before_any_remote_call(self):
-        with patch.object(gh_publish, "gh") as remote, self.assertRaisesRegex(ValueError, "only manifests and patches"):
-            gh_publish.publish(self.dist, gh_publish.PATCH_REPO, False, source_revision="a" * 40)
-        remote.assert_not_called()
+    # The single release repository accepts complete installers and incremental assets.
+    def test_release_repository_accepts_full_installers_and_incremental_assets(self):
+        with patch.object(gh_publish, "gh", side_effect=self.gh):
+            gh_publish.publish(self.dist, gh_publish.SOURCE_REPO, False, source_revision="a" * 40)
+        self.assertTrue(any(call[:2] == ("release", "upload") for call in self.calls))
 
-    # The CLI defaults to patch-only publication in the independent repository.
-    def test_cli_defaults_to_patch_repository_without_full_installer_publication(self):
+    # The CLI defaults to the single release repository and publishes complete releases.
+    def test_cli_defaults_to_source_repository(self):
         with patch.object(sys, "argv", ["gh_publish.py", "--dist", str(self.dist)]), patch.object(gh_publish, "publish") as publish:
             gh_publish.main()
-        self.assertEqual(publish.call_args.args[1], gh_publish.PATCH_REPO)
-        self.assertTrue(publish.call_args.args[-1])
+        self.assertEqual(publish.call_args.args[1], gh_publish.SOURCE_REPO)
+        self.assertFalse(publish.call_args.args[-1])
 
     # A patch-only manifest still authenticates every uploaded patch despite an absent full package.
     def test_patch_only_validation_rejects_corrupt_patch_bytes(self):

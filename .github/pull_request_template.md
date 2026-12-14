@@ -38,8 +38,8 @@ python plugins/tools/sync_plugin_packages.py --source runtime --no-hot-reload
 ## 提交者确认
 
 - [ ] 全部内置及官方扩展包通过生产解析器和注册引擎校验，PR 的 `Package parsing` 检查通过。
-- [ ] 我已阅读 [CONTRIBUTING.md](https://github.com/AAswordman/Operit2/blob/main/CONTRIBUTING.md)。
-- [ ] 我已按 [CLA.md](https://github.com/AAswordman/Operit2/blob/main/CLA.md) 的流程签署协议，或提供了覆盖本次贡献的既有签署记录；所有共同贡献者均有相应签署记录。
+- [ ] 我已阅读 [CONTRIBUTING.md](https://github.com/yydfys/Operit2/blob/main/CONTRIBUTING.md)。
+- [ ] 我已按 [CLA.md](https://github.com/yydfys/Operit2/blob/main/CLA.md) 的流程签署协议，或提供了覆盖本次贡献的既有签署记录；所有共同贡献者均有相应签署记录。
 - [ ] 我拥有本次提交内容的版权或必要授权。
 - [ ] 我已保留第三方代码、资源及其许可证和版权声明。
 - [ ] 我没有提交密钥、令牌、个人数据或本地构建产物。

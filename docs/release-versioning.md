@@ -398,7 +398,7 @@ It uploads the files already staged in `tools/release/dist` without rebuilding:
 The default release repository is:
 
 ```text
-AAswordman/Operit2
+yydfys/Operit2
 ```
 
 Use `--repo owner/name` to publish another repository.
