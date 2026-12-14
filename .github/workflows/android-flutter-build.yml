@@ -6,6 +6,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-flutter-build-${{ github.ref }}
+  cancel-in-progress: true
+
+
 jobs:
   build-android-runtime:
     runs-on: ubuntu-24.04
