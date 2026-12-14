@@ -50,8 +50,12 @@ def publish(dist: Path, repo: str, draft: bool, notes: str | None = None,
     if not assets:
         raise ValueError("No staged release assets")
     validate_release_assets(assets)
-    if gh("api", f"repos/{repo}", "--jq", ".permissions.push") != "true":
-        raise ValueError(f"The current gh account cannot publish to {repo}")
+    permission = gh("api", f"repos/{repo}", "--jq", ".permissions.push")
+    if permission != "true":
+        # GitHub App installation tokens (the Actions GITHUB_TOKEN) do not report
+        # user-style repository permissions here; the workflow permissions
+        # block (contents: write) is what grants publishing. Do not block on it.
+        print(f"warning: repos/{repo} reports permissions.push={permission!r}; continuing")
     releases = json.loads(gh("release", "list", "--repo", repo, "--limit", "1000", "--json", "tagName,isDraft,isPrerelease"))
     tag = "v" + version
     existing = next((release for release in releases if release["tagName"] == tag), None)
