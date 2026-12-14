@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:operit_ui/operit_ui.dart';
 
-import '../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../core/bridge/OperitRuntimeBridge.dart';
 import '../../../core/bridge/ProxyCoreRuntimeBridge.dart';
 import '../../../core/proxy/generated/CoreProxyClients.g.dart';
@@ -52,22 +52,20 @@ class CollapsedDrawerContent extends StatelessWidget {
     vertical: 2,
   );
 
-  /// Inherits the selected workspace only when the native sidebar tab is active.
+  /// Inherits the selected workspace and group while the native tab is active.
   Future<void> _createConversation(BuildContext context) async {
     newChatIntroArmed.value = true;
     try {
       final clients = GeneratedCoreProxyClients(bridge);
-      final workspaceId = await sidebarNewChatWorkspaceId(
+      final location = await sidebarNewChatLocation(
         clients: clients,
         histories: histories,
         currentChatId: currentChatId,
       );
-      await clients.chatRuntimeHolderMain.createNewChat(
-        setAsCurrentChat: true,
-        sourceChatId: null,
-        parentChatId: null,
-        workspaceId: workspaceId,
-        input: null,
+      await createSidebarConversation(
+        clients: clients,
+        workspaceId: location.workspaceId,
+        groupName: location.groupName,
       );
       onConversationActivated();
     } catch (error) {
@@ -102,7 +100,7 @@ class CollapsedDrawerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = OperitTheme.of(context);
     final darkThemeActive = theme.isDark(context);
     final topPadding = MediaQuery.paddingOf(context).top;
@@ -152,7 +150,7 @@ class CollapsedDrawerContent extends StatelessWidget {
                     selected: false,
                     appearance: appearance,
                     icon: Icons.add_comment_outlined,
-                    tooltip: '新建对话',
+                    tooltip: context.l10n.uiCollapsedDrawerContentTooltip,
                     onClick: () => unawaited(_createConversation(context)),
                   ),
                 ),
@@ -217,7 +215,9 @@ class CollapsedDrawerContent extends StatelessWidget {
                       icon: darkThemeActive
                           ? Icons.light_mode_outlined
                           : Icons.dark_mode_outlined,
-                      tooltip: darkThemeActive ? '切换白天模式' : '切换黑夜模式',
+                      tooltip: darkThemeActive
+                          ? context.l10n.uiCollapsedDrawerContentTooltip2
+                          : context.l10n.uiCollapsedDrawerContentTooltip3,
                       onClick: () => theme.toggle(buttonContext),
                     ),
                   ),
@@ -285,7 +285,7 @@ class SidebarInfoCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: appearance.titleColor,
-                      fontWeight: OperitFontWeight.medium,
+                      fontWeight: OperitFontWeight.bold,
                       letterSpacing: 0,
                     ),
                   ),
@@ -312,12 +312,12 @@ class ConversationSearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.appearance,
-    this.hintText = '搜索对话',
+    this.hintText,
   });
 
   final TextEditingController controller;
   final NavigationDrawerAppearance appearance;
-  final String hintText;
+  final String? hintText;
 
   @override
   Widget build(BuildContext context) {
@@ -335,7 +335,7 @@ class ConversationSearchField extends StatelessWidget {
         ).textTheme.bodyMedium?.copyWith(color: appearance.titleColor),
         decoration: InputDecoration(
           isDense: true,
-          hintText: hintText,
+          hintText: (hintText ?? context.l10n.uiCollapsedDrawerContentHintText),
           hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: appearance.itemColor.withValues(alpha: 0.62),
           ),
@@ -548,13 +548,13 @@ class _ConversationDrawerItemState extends State<ConversationDrawerItem>
                 alignment: AlignmentDirectional.centerStart,
                 color: Theme.of(context).colorScheme.primary,
                 icon: Icons.edit,
-                label: '重命名',
+                label: context.l10n.workspaceFileRename,
               ),
               secondaryBackground: _SwipeActionBackground(
                 alignment: AlignmentDirectional.centerEnd,
                 color: Theme.of(context).colorScheme.error,
                 icon: Icons.delete,
-                label: '删除',
+                label: context.l10n.delete,
               ),
               child: surface,
             ),
@@ -924,40 +924,40 @@ class _ConversationMoreMenuButton extends StatelessWidget {
           SidebarMenuAction(
             value: _ConversationQuickAction.searchMessages,
             icon: Icons.search_rounded,
-            label: AppLocalizations.of(context)!.messageLocatorSearchMessages,
+            label: context.l10n.messageLocatorSearchMessages,
           ),
         if (onViewFavorites != null)
           SidebarMenuAction(
             value: _ConversationQuickAction.viewFavorites,
             icon: Icons.star_outline_rounded,
-            label: AppLocalizations.of(context)!.messageLocatorViewFavorites,
+            label: context.l10n.messageLocatorViewFavorites,
           ),
-        const SidebarMenuAction(
+        SidebarMenuAction(
           value: _ConversationQuickAction.rename,
           icon: Icons.edit_outlined,
-          label: '编辑标题',
+          label: context.l10n.renameConversationTitle,
         ),
-        const SidebarMenuAction(
+        SidebarMenuAction(
           value: _ConversationQuickAction.bindWorkspace,
           icon: Icons.folder_open_outlined,
-          label: '项目绑定',
+          label: context.l10n.uiCollapsedDrawerContentLabel,
         ),
         SidebarMenuAction(
           value: _ConversationQuickAction.togglePinned,
           icon: history.pinned
               ? Icons.push_pin_outlined
               : Icons.push_pin_rounded,
-          label: history.pinned ? '取消置顶' : '置顶',
+          label: history.pinned ? context.l10n.unpin : context.l10n.pin,
         ),
         SidebarMenuAction(
           value: _ConversationQuickAction.toggleLocked,
           icon: history.locked ? Icons.lock_open_rounded : Icons.lock_rounded,
-          label: history.locked ? '解锁' : '锁定',
+          label: history.locked ? context.l10n.unlock : context.l10n.lock,
         ),
-        const SidebarMenuAction(
+        SidebarMenuAction(
           value: _ConversationQuickAction.delete,
           icon: Icons.delete_outline_rounded,
-          label: '删除',
+          label: context.l10n.delete,
           dividerBefore: true,
           danger: true,
         ),

@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'dart:async';
@@ -14,6 +15,15 @@ import '../utils/MCPCommandRunner.dart';
 
 /// Location for quick installs; the detail page lets users pick another one.
 const String defaultExtensionInstallScope = 'device';
+
+class PackageSelectionError implements Exception {
+  const PackageSelectionError(this.message);
+  final String message;
+
+  /// Presents the localized selection error without a technical prefix.
+  @override
+  String toString() => message;
+}
 
 /// Owns the local extension catalog and every mutation the extension UI performs.
 ///
@@ -328,14 +338,21 @@ class ExtensionCatalogController extends ChangeNotifier {
               .packageManager()
               .deletePackage(packageName: entry.id);
           if (!packageDeleted) {
-            throw StateError('移除扩展失败：${entry.id}');
+            throw StateError(
+              AppLocalizationContext.current.uiExtensionCatalogControllerRemove(
+                (entry.id).toString(),
+              ),
+            );
           }
         case 'skill':
           final deleted = await clients.application
               .skillRepository()
               .deleteSkill(skillName: entry.id);
           if (!deleted) {
-            throw StateError('删除技能失败：${entry.id}');
+            throw StateError(
+              AppLocalizationContext.current
+                  .uiExtensionCatalogControllerRemove2((entry.id).toString()),
+            );
           }
         case 'a2a':
           await clients.application.deleteA2A(id: entry.id);
@@ -420,7 +437,11 @@ class ExtensionCatalogController extends ChangeNotifier {
       }
       final marketEntryId = entry.marketEntryId;
       if (marketEntryId == null || marketEntryId.trim().isEmpty) {
-        throw StateError('「${entry.displayName}」没有可用的更新来源。');
+        throw StateError(
+          AppLocalizationContext.current.uiExtensionCatalogControllerUpdate(
+            (entry.displayName).toString(),
+          ),
+        );
       }
       await clients.application.installMarketEntry(
         entryId: marketEntryId,
@@ -447,19 +468,29 @@ class ExtensionCatalogController extends ChangeNotifier {
     });
   }
 
+  static const packageExtensions = <String>['toolpkg', 'js'];
+
   /// Imports a package file, keeping ToolPkg ownership selected by Core.
   Future<void> importPackageFile(
     String path, {
     required String scope,
     required bool requireToolPkg,
-  }) {
-    return _mutate('import:$path', () async {
+  }) async {
+    final name = path.split(RegExp(r'[\\/]')).last;
+    final extensions = requireToolPkg ? const ['toolpkg'] : packageExtensions;
+    final lowerName = name.toLowerCase();
+    if (!extensions.any((extension) => lowerName.endsWith('.$extension'))) {
+      final l10n = AppLocalizationContext.current;
+      throw PackageSelectionError(
+        requireToolPkg
+            ? l10n.uiExtensionCatalogControllerImportPackageFile(name)
+            : l10n.extensionsDropRejected(name),
+      );
+    }
+    await _mutate('import:$path', () async {
       final result = await clients.application
           .packageManager()
           .addPackageFileFromExternalStorageResult(filePath: path);
-      if (requireToolPkg && !result.packageFormat.contains('toolpkg')) {
-        throw StateError('所选文件不是 ToolPkg：$path');
-      }
       if (result.packageFormat != 'toolpkg') {
         await clients.application.setExtensionScope(
           kind: 'package',

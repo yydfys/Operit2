@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'dart:async';
@@ -15,42 +16,39 @@ import 'ExtensionMotion.dart';
 
 /// Label and icon shared by catalog kinds and marketplace entry types.
 class StoreKind {
-  const StoreKind._({
-    required this.id,
-    required this.label,
-    required this.icon,
-  });
+  const StoreKind._({required this.id, required this.icon});
 
   final String id;
-  final String label;
+
+  /// Localizes catalog kinds from their stable identity.
+  String get label => switch (id) {
+    'toolpkg' => AppLocalizationContext.current.settingsToolsPlugins,
+    'script' => AppLocalizationContext.current.uiStoreVisualsLabel,
+    'skill' => AppLocalizationContext.current.attachmentPackageKindSkill,
+    'mcp' => 'MCP',
+    'a2a' => 'A2A',
+    _ => throw StateError('Unsupported extension kind: $id'),
+  };
   final IconData icon;
 
   static const StoreKind toolpkg = StoreKind._(
     id: 'toolpkg',
-    label: '插件',
     icon: Icons.extension_rounded,
   );
   static const StoreKind script = StoreKind._(
     id: 'script',
-    label: '脚本包',
     icon: Icons.code_rounded,
   );
   static const StoreKind skill = StoreKind._(
     id: 'skill',
-    label: '技能',
     icon: Icons.auto_awesome_rounded,
   );
   static const StoreKind mcp = StoreKind._(
     id: 'mcp',
-    label: 'MCP',
     icon: Icons.cable_rounded,
   );
 
-  static const StoreKind a2a = StoreKind._(
-    id: 'a2a',
-    label: 'A2A',
-    icon: Icons.hub_outlined,
-  );
+  static const StoreKind a2a = StoreKind._(id: 'a2a', icon: Icons.hub_outlined);
 
   static const List<StoreKind> values = <StoreKind>[
     toolpkg,
@@ -120,9 +118,9 @@ BoxDecoration storeHeroDecoration(ThemeData theme) {
 }
 
 String storeScopeLabel(String scope) => switch (scope) {
-  'device' => '仅本机',
-  'space' => '设备空间',
-  'localOnly' => '本机运行',
+  'device' => AppLocalizationContext.current.settingsUsageDeviceScopeLocal,
+  'space' => AppLocalizationContext.current.settingsCategoryAccessLinksTitle,
+  'localOnly' => AppLocalizationContext.current.uiStoreVisualsMessage,
   _ => throw StateError('Unknown extension scope: $scope'),
 };
 
@@ -134,20 +132,24 @@ IconData storeScopeIcon(String scope) => switch (scope) {
 };
 
 String storeSourceLabel(String source) => switch (source) {
-  'builtin' => 'Operit 内置',
-  'bundled' => 'Operit 官方',
-  'market' => '来自市场',
-  'manual' => '手动导入',
+  'builtin' => AppLocalizationContext.current.uiStoreVisualsMessage2,
+  'bundled' => AppLocalizationContext.current.uiStoreVisualsMessage3,
+  'market' => AppLocalizationContext.current.uiStoreVisualsMessage4,
+  'manual' => AppLocalizationContext.current.uiStoreVisualsMessage5,
   _ => throw StateError('Unknown extension source: $source'),
 };
 
 /// Formats counters the way store listings show them.
 String storeCompactCount(int value) {
   if (value >= 100000000) {
-    return '${(value / 100000000).toStringAsFixed(1)}亿';
+    return AppLocalizationContext.current.uiStoreVisualsMessage6(
+      ((value / 100000000).toStringAsFixed(1)).toString(),
+    );
   }
   if (value >= 10000) {
-    return '${(value / 10000).toStringAsFixed(1)}万';
+    return AppLocalizationContext.current.uiStoreVisualsMessage7(
+      ((value / 10000).toStringAsFixed(1)).toString(),
+    );
   }
   return '$value';
 }
@@ -291,7 +293,7 @@ class StoreGetButton extends StatelessWidget {
     this.icon,
     this.busy = false,
     this.done = false,
-    this.doneLabel = '已安装',
+    this.doneLabel,
     this.prominent = false,
     this.large = false,
   });
@@ -301,7 +303,7 @@ class StoreGetButton extends StatelessWidget {
   final IconData? icon;
   final bool busy;
   final bool done;
-  final String doneLabel;
+  final String? doneLabel;
   final bool prominent;
   final bool large;
 
@@ -330,7 +332,7 @@ class StoreGetButton extends StatelessWidget {
         children: <Widget>[
           Icon(Icons.check_rounded, size: glyphSize, color: foreground),
           const SizedBox(width: 6),
-          Text(doneLabel),
+          Text((doneLabel ?? context.l10n.localModelsFilterInstalled)),
         ],
       );
     } else {
@@ -484,7 +486,7 @@ class StoreSeeAllButton extends StatelessWidget {
       style: SettingsControlStyles.sectionTextButton(),
       iconAlignment: IconAlignment.end,
       icon: const Icon(Icons.chevron_right_rounded, size: 18),
-      label: const Text('查看全部'),
+      label: Text(context.l10n.uiStoreVisualsLabel2),
     );
   }
 }

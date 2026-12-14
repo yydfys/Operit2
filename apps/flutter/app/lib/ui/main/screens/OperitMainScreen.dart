@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'dart:async';
@@ -23,6 +24,7 @@ import '../components/AppContent.dart';
 import '../components/DrawerConversationState.dart';
 import '../components/SidebarChatCreation.dart';
 import '../layout/NavigationLayoutMetrics.dart';
+import '../layout/NavigationSidebarState.dart';
 import '../layout/PhoneLayout.dart';
 import '../MainLayoutController.dart';
 import '../TopBarController.dart';
@@ -89,6 +91,8 @@ class _OperitMainScreenState extends State<OperitMainScreen> {
   StreamSubscription<List<String>>? _drawerActiveStreamingChatIdsSubscription;
   late final ValueNotifier<bool> _drawerOpenState;
   bool _isTabletSidebarExpanded = true;
+  final NavigationSidebarState _navigationSidebarState =
+      NavigationSidebarState();
   bool _isNavigatingBack = false;
   bool _requestedInitialToolPkgNavigationRefresh = false;
   StreamSubscription<void>? _toolPkgCatalogChangeSubscription;
@@ -283,9 +287,7 @@ class _OperitMainScreenState extends State<OperitMainScreen> {
       case StartupConversationResolution.openExisting:
         final target = resolveStartupOpenTarget(state.histories);
         try {
-          await _clients.chatRuntimeHolderMain.switchChat(
-            chatId: target.id,
-          );
+          await _clients.chatRuntimeHolderMain.switchChat(chatId: target.id);
         } catch (error, stackTrace) {
           debugPrint(
             'Failed to open the startup conversation: $error\n$stackTrace',
@@ -727,8 +729,8 @@ class _OperitMainScreenState extends State<OperitMainScreen> {
       final messenger = ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('再按一次退出应用'),
+        SnackBar(
+          content: Text(context.l10n.uiOperitMainScreenContent),
           duration: Duration(milliseconds: _backPressedIntervalMs),
           behavior: SnackBarBehavior.floating,
         ),
@@ -828,6 +830,7 @@ class _OperitMainScreenState extends State<OperitMainScreen> {
                   child: Scaffold(
                     body: useTabletLayout
                         ? TabletLayout(
+                            sidebarState: _navigationSidebarState,
                             content: content,
                             navigationEntries:
                                 _navigationModel.navigationEntries,

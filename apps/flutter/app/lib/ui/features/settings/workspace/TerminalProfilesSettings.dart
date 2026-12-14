@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/proxy/generated/CoreProxyClients.g.dart';
 import '../../../../core/proxy/generated/CoreProxyModels.g.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../common/TerminalLabels.dart';
 import '../../../common/components/M3LoadingIndicator.dart';
 import '../components/SettingsControlStyles.dart';
@@ -53,6 +53,9 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
 
   /// Disables conflicting profile and storage edits while a mutation is pending.
   bool get _busy => _saving || _storageBusy;
+
+  /// Disables storage controls while a refresh or mutation is pending.
+  bool get _storageControlsBusy => _busy || _storageLoading;
 
   /// Loads the saved profiles and host-registered editing capabilities together.
   @override
@@ -113,7 +116,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
 
   /// Explains permanent file removal and requires another default before uninstalling its filesystem.
   Future<void> _uninstall(TerminalDistributionInstance instance) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final profiles = _instanceProfiles(instance);
     final isDefault = instance.profileIds.contains(_settings?.defaultProfileId);
     final confirmed = await showDialog<bool>(
@@ -170,7 +173,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
 
   /// Clears resumable download files only after explaining that future downloads start again.
   Future<void> _clearCache() async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -308,7 +311,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
 
   /// Names a fresh instance so the same distribution can be installed more than once.
   Future<void> _download(TerminalDistribution distribution) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final form = GlobalKey<FormState>();
     var instanceName = distribution.name;
     final name = await showDialog<String>(
@@ -486,7 +489,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
 
   /// Deletes a non-default profile after explaining that its running sessions stay open.
   Future<void> _delete(TerminalProfile profile) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -548,7 +551,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
   /// Shows saved profiles with satin selection cards, header add action, and inline edit/delete.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final settings = _settings;
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -638,7 +641,7 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
       action: _SatinRefreshIconButton(
         tooltip: l10n.settingsWorkspaceRefresh,
         label: l10n.settingsWorkspaceRefresh,
-        enabled: !_busy && !_storageLoading,
+        enabled: !_storageControlsBusy,
         onPressed: _loadStorage,
       ),
       children: [
@@ -666,17 +669,18 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
                 _installedRow(l10n, storage, instance),
               if (storage.instances.isEmpty)
                 ListTile(title: Text(l10n.terminalDistributionStorageEmpty)),
-              ListTile(
-                leading: const Icon(Icons.downloading_outlined),
-                title: Text(l10n.terminalDistributionDownloadCache),
-                subtitle: Text('${_formatMiB(storage.cacheBytes)} MiB'),
-                trailing: TextButton(
-                  style: SettingsControlStyles.sectionTextButton(),
-                  onPressed: _busy || _storageLoading || storage.cacheBytes == 0
-                      ? null
-                      : _clearCache,
-                  child: Text(l10n.terminalDistributionClearCache),
-                ),
+              _distributionSettingsRow(
+                icon: Icons.downloading_outlined,
+                title: l10n.terminalDistributionDownloadCache,
+                subtitle: '${_formatMiB(storage.cacheBytes)} MiB',
+                actions: [
+                  _distributionTextAction(
+                    l10n.terminalDistributionClearCache,
+                    _storageControlsBusy || storage.cacheBytes == 0
+                        ? null
+                        : _clearCache,
+                  ),
+                ],
               ),
             ],
           ),
@@ -705,72 +709,46 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
         : profiles
               .map((profile) => TerminalLabels.profileName(l10n, profile))
               .join(', ');
-    return Padding(
+    return _distributionSettingsRow(
       key: ValueKey('terminal-instance-${instance.instanceId}'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.terminal_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: theme.textTheme.titleSmall),
-                    Text(
-                      '${_formatMiB(instance.sizeBytes)} MiB',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                style: SettingsControlStyles.entityIconButton(),
-                tooltip: storage.canOpenDirectory
-                    ? l10n.terminalDistributionOpenDirectory
-                    : l10n.workspaceFileCopy,
-                onPressed: _busy || _storageLoading
-                    ? null
-                    : () async {
-                        if (storage.canOpenDirectory) {
-                          await _openInstance(instance);
-                        } else {
-                          await Clipboard.setData(
-                            ClipboardData(text: instance.rootfsPath),
-                          );
-                        }
-                      },
-                icon: Icon(
-                  storage.canOpenDirectory
-                      ? Icons.folder_open_outlined
-                      : Icons.copy_outlined,
-                ),
-              ),
-              IconButton(
-                style: SettingsControlStyles.entityIconButton(),
-                tooltip: l10n.terminalDistributionUninstall,
-                onPressed: _busy || _storageLoading || _settings == null
-                    ? null
-                    : () => _uninstall(instance),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
+      title: name,
+      subtitle: '${_formatMiB(instance.sizeBytes)} MiB',
+      actions: [
+        IconButton(
+          style: SettingsControlStyles.entityIconButton(),
+          tooltip: storage.canOpenDirectory
+              ? l10n.terminalDistributionOpenDirectory
+              : l10n.workspaceFileCopy,
+          onPressed: _storageControlsBusy
+              ? null
+              : storage.canOpenDirectory
+              ? () => _openInstance(instance)
+              : () =>
+                    Clipboard.setData(ClipboardData(text: instance.rootfsPath)),
+          icon: Icon(
+            storage.canOpenDirectory
+                ? Icons.folder_open_outlined
+                : Icons.copy_outlined,
           ),
-          const SizedBox(height: 6),
-          SelectableText(
-            instance.rootfsPath,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        ),
+        IconButton(
+          style: SettingsControlStyles.entityIconButton(),
+          tooltip: l10n.terminalDistributionUninstall,
+          onPressed: _storageControlsBusy || _settings == null
+              ? null
+              : () => _uninstall(instance),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+      details: [
+        const SizedBox(height: 6),
+        SelectableText(
+          instance.rootfsPath,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -811,120 +789,139 @@ class _TerminalProfilesSettingsState extends State<TerminalProfilesSettings> {
         ? null
         : _installState(l10n, job.state);
     final instanceName = _installNames[id] ?? job?.name;
-    return Padding(
+    return _distributionSettingsRow(
       key: ValueKey('terminal-distribution-$id'),
+      title: distribution.name,
+      subtitle: _distributionDetails(distribution),
+      actions: [
+        if (starting || active)
+          TextButton(
+            style: SettingsControlStyles.sectionTextButton(),
+            onPressed: active && !starting && !cancelling
+                ? () => _cancelInstall(job)
+                : null,
+            child: Text(l10n.cancel),
+          )
+        else if (canRetry && instanceName != null)
+          FilledButton.tonal(
+            style: SettingsControlStyles.sectionFilledButton(),
+            onPressed: _busy ? null : () => _startInstall(id, instanceName),
+            child: Text(l10n.retry),
+          )
+        else
+          _distributionTextAction(
+            job?.state == 'completed'
+                ? l10n.terminalDistributionInstallAnother
+                : l10n.terminalDistributionDownload,
+            _busy ? null : () => _download(distribution),
+          ),
+      ],
+      details: [
+        if (starting || active) ...[
+          const SizedBox(height: 10),
+          LinearProgressIndicator(
+            value: fraction,
+            semanticsLabel: status,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ],
+        if (status != null) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                status,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: error == null
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.error,
+                ),
+              ),
+              if (fraction != null)
+                Text(
+                  '${(fraction * 100).floor()}% · ${_formatMiB(job!.downloadedBytes)} / ${_formatMiB(job.totalBytes)} MiB',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            style: SettingsControlStyles.sectionTextButton(),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(l10n.terminalInstallFailed),
+                scrollable: true,
+                content: SelectableText(error),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(l10n.close),
+                  ),
+                ],
+              ),
+            ),
+            child: Text(l10n.terminalInstallErrorDetails),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Aligns long distribution actions at the row's trailing edge.
+  Widget _distributionTextAction(String label, VoidCallback? onPressed) =>
+      Expanded(
+        flex: 2,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            style: SettingsControlStyles.sectionTextButton(),
+            onPressed: onPressed,
+            child: Text(label, textAlign: TextAlign.center),
+          ),
+        ),
+      );
+
+  /// Shares typography, icon alignment, and insets across distribution settings rows.
+  Widget _distributionSettingsRow({
+    Key? key,
+    IconData icon = Icons.terminal_rounded,
+    required String title,
+    required String subtitle,
+    required List<Widget> actions,
+    List<Widget> details = const [],
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: key,
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.terminal_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              Icon(icon, color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(width: 12),
               Expanded(
                 flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(distribution.name, style: theme.textTheme.titleSmall),
-                    Text(
-                      _distributionDetails(distribution),
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    Text(title, style: theme.textTheme.titleSmall),
+                    Text(subtitle, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              if (starting || active)
-                TextButton(
-                  style: SettingsControlStyles.sectionTextButton(),
-                  onPressed: active && !starting && !cancelling
-                      ? () => _cancelInstall(job)
-                      : null,
-                  child: Text(l10n.cancel),
-                )
-              else if (canRetry && instanceName != null)
-                FilledButton.tonal(
-                  style: SettingsControlStyles.sectionFilledButton(),
-                  onPressed: _busy
-                      ? null
-                      : () => _startInstall(id, instanceName),
-                  child: Text(l10n.retry),
-                )
-              else
-                Expanded(
-                  flex: 2,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: TextButton(
-                      style: SettingsControlStyles.sectionTextButton(),
-                      onPressed: _busy ? null : () => _download(distribution),
-                      child: Text(
-                        job?.state == 'completed'
-                            ? l10n.terminalDistributionInstallAnother
-                            : l10n.terminalDistributionDownload,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
+              ...actions,
             ],
           ),
-          if (starting || active) ...[
-            const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: fraction,
-              semanticsLabel: status,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ],
-          if (status != null) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  status,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: error == null
-                        ? theme.colorScheme.onSurfaceVariant
-                        : theme.colorScheme.error,
-                  ),
-                ),
-                if (fraction != null)
-                  Text(
-                    '${(fraction * 100).floor()}% · ${_formatMiB(job!.downloadedBytes)} / ${_formatMiB(job.totalBytes)} MiB',
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
-            ),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 4),
-            TextButton(
-              style: SettingsControlStyles.sectionTextButton(),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text(l10n.terminalInstallFailed),
-                  scrollable: true,
-                  content: SelectableText(error),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(l10n.close),
-                    ),
-                  ],
-                ),
-              ),
-              child: Text(l10n.terminalInstallErrorDetails),
-            ),
-          ],
+          ...details,
         ],
       ),
     );
@@ -990,15 +987,14 @@ class _SatinAddProfileButtonState extends State<_SatinAddProfileButton> {
               borderRadius: BorderRadius.circular(9),
               onTap: widget.enabled ? widget.onPressed : null,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.add_rounded,
-                      size: 14.5,
-                      color: scheme.primary,
-                    ),
+                    Icon(Icons.add_rounded, size: 14.5, color: scheme.primary),
                     const SizedBox(width: 5),
                     Text(
                       widget.label,
@@ -1230,10 +1226,7 @@ class _TerminalProfileTileState extends State<_TerminalProfileTile> {
           decoration: BoxDecoration(
             color: fillColor,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: borderColor,
-              width: active ? 1.0 : 0.8,
-            ),
+            border: Border.all(color: borderColor, width: active ? 1.0 : 0.8),
             boxShadow: active
                 ? [
                     BoxShadow(
@@ -1674,7 +1667,7 @@ class _TerminalProfileDialogState extends State<_TerminalProfileDialog> {
     final profile = widget.profile;
     _initialDisplayName = profile == null
         ? ''
-        : TerminalLabels.profileName(AppLocalizations.of(context)!, profile);
+        : TerminalLabels.profileName(context.l10n, profile);
     _name.text = _initialDisplayName!;
   }
 
@@ -1738,7 +1731,7 @@ class _TerminalProfileDialogState extends State<_TerminalProfileDialog> {
     if (field == 'rootfs' &&
         _implementation.terminal == 'chroot' &&
         (text == null || text.trim().isEmpty)) {
-      return AppLocalizations.of(context)!.terminalProfileRootfsRequired;
+      return context.l10n.terminalProfileRootfsRequired;
     }
     if (field != 'arguments' || text == null || text.trim().isEmpty) {
       return null;
@@ -1754,13 +1747,13 @@ class _TerminalProfileDialogState extends State<_TerminalProfileDialog> {
     } on FormatException {
       /* Report malformed structured arguments below. */
     }
-    return AppLocalizations.of(context)!.terminalProfileArgumentsError;
+    return context.l10n.terminalProfileArgumentsError;
   }
 
   /// Builds a responsive form from the host's supported configuration fields.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final distributions =
         _implementation.fieldChoices?[_wslDistributionField] ??
         const <String>[];
@@ -1999,7 +1992,7 @@ class _TerminalProfileDialogState extends State<_TerminalProfileDialog> {
   /// Leaves platform-specific path checks to the terminal host.
   String? _validateMountPath(String? value) =>
       value == null || value.trim().isEmpty
-      ? AppLocalizations.of(context)!.terminalProfileMountPathRequired
+      ? context.l10n.terminalProfileMountPathRequired
       : null;
 }
 

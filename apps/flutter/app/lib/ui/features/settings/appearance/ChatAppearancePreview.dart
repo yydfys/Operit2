@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/proxy/generated/CoreProxyModels.g.dart' as core_proxy;
 import '../../../../data/preferences/UserPreferencesManager.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../theme/OperitTheme.dart';
 import '../../chat/components/style/ThemedChatMessage.dart';
 import '../../chat/components/style/input/agent/AgentChatInputSection.dart';
@@ -79,7 +79,7 @@ class _ChatAppearancePreviewState extends State<ChatAppearancePreview> {
     final controller = OperitTheme.of(context);
     final snapshot = controller.themePreferenceSnapshot;
     const roleName = 'Operit';
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final splitter =
         widget.viewModel?.splitMarkdownContent ?? _splitPreviewContent;
     final aiMarkdownText = widget.showRichSamples
@@ -131,19 +131,23 @@ class _ChatAppearancePreviewState extends State<ChatAppearancePreview> {
         ),
       ],
     );
+    final transcriptPadding = EdgeInsets.symmetric(
+      horizontal: snapshot.chatContentHorizontalPadding,
+      vertical: 16,
+    );
     final scrollableTranscript = widget.fillHeight
         ? Expanded(
             child: _wrapHotspot(
               widget.onTapBackground,
               SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: transcriptPadding,
                 child: messages,
               ),
             ),
           )
         : _wrapHotspot(
             widget.onTapBackground,
-            Padding(padding: const EdgeInsets.all(16), child: messages),
+            Padding(padding: transcriptPadding, child: messages),
           );
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.fillHeight ? 0 : 14),
@@ -163,7 +167,11 @@ class _ChatAppearancePreviewState extends State<ChatAppearancePreview> {
               scrollableTranscript,
               if (widget.showInputPreview)
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+                  constraints: BoxConstraints(
+                    maxHeight: widget.fillHeight
+                        ? constraints.maxHeight * 0.4
+                        : constraints.maxHeight,
+                  ),
                   child: SingleChildScrollView(
                     primary: false,
                     child: _wrapHotspot(

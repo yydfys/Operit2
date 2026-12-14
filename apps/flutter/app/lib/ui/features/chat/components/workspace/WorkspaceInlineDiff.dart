@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'dart:math' as math;
@@ -412,7 +413,7 @@ class _WorkspaceInlineDiffState extends State<WorkspaceInlineDiff> {
   Widget build(BuildContext context) {
     if (_document.hunks.isEmpty) {
       return WorkspaceDiffEmptyState(
-        message: '没有可显示的行级变更',
+        message: context.l10n.uiWorkspaceInlineDiffMessage,
         compact: widget.embedded,
       );
     }
@@ -531,7 +532,9 @@ class _WorkspaceSplitDiffState extends State<WorkspaceSplitDiff> {
   @override
   Widget build(BuildContext context) {
     if (_document.hunks.isEmpty) {
-      return const WorkspaceDiffEmptyState(message: '没有可显示的行级变更');
+      return WorkspaceDiffEmptyState(
+        message: context.l10n.uiWorkspaceInlineDiffMessage,
+      );
     }
     final palette = CodeSyntaxPalette(Theme.of(context).brightness);
     final items = _splitItems(
@@ -894,7 +897,9 @@ class _UnchangedGapBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  '$count 行未更改',
+                  context.l10n.uiWorkspaceInlineDiffChildren(
+                    (count).toString(),
+                  ),
                   style: TextStyle(
                     color: _tappable ? scheme.primary : scheme.outline,
                     fontSize: 10.5,
@@ -1451,13 +1456,13 @@ class WorkspaceDiffEmptyState extends StatelessWidget {
   const WorkspaceDiffEmptyState({
     super.key,
     required this.message,
-    this.title = '尚无文件变更',
+    this.title,
     this.subtitle,
     this.compact = false,
   });
 
   final String message;
-  final String title;
+  final String? title;
   final String? subtitle;
   final bool compact;
 
@@ -1504,7 +1509,7 @@ class WorkspaceDiffEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            title,
+            title ?? context.l10n.uiWorkspaceInlineDiffChildren2,
             style: TextStyle(
               fontSize: 13,
               fontWeight: OperitFontWeight.bold,

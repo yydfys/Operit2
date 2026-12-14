@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:operit_ui/operit_ui.dart' show OperitFontWeight;
 
-import '../../../../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../userscripts/WorkspaceUserscriptModels.dart';
 
 class WorkspaceBrowserMenuSheet extends StatefulWidget {
@@ -64,7 +64,7 @@ class _WorkspaceBrowserMenuSheetState extends State<WorkspaceBrowserMenuSheet> {
   /// Builds browser actions and explicitly renders userscript menu errors.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -108,7 +108,7 @@ class _WorkspaceBrowserMenuSheetState extends State<WorkspaceBrowserMenuSheet> {
               if (snapshot.hasError) {
                 return ListTile(
                   leading: const Icon(Icons.error_outline),
-                  title: const Text('加载脚本菜单失败'),
+                  title: Text(context.l10n.uiWorkspaceBrowserMenuSheetTitle),
                   subtitle: Text('${snapshot.error}'),
                   textColor: Theme.of(context).colorScheme.error,
                   iconColor: Theme.of(context).colorScheme.error,
@@ -206,7 +206,7 @@ class _MenuActionRow extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: AppLocalizations.of(context)!.zoomOut,
+              tooltip: context.l10n.zoomOut,
               onPressed: onZoomOut,
               icon: const Icon(Icons.remove, size: 18),
               visualDensity: VisualDensity.compact,
@@ -234,7 +234,7 @@ class _MenuActionRow extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             IconButton(
-              tooltip: AppLocalizations.of(context)!.zoomIn,
+              tooltip: context.l10n.zoomIn,
               onPressed: onZoomIn,
               icon: const Icon(Icons.add, size: 18),
               visualDensity: VisualDensity.compact,

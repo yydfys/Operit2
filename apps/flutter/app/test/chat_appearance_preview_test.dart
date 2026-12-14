@@ -27,6 +27,39 @@ import 'package:operit2/ui/theme/OperitTheme.dart';
 
 void main() {
   setUp(ClientLogger.initialize);
+  for (final inset in [0.0, 32.0]) {
+    testWidgets('preview follows transcript side padding $inset', (
+      tester,
+    ) async {
+      await _pumpPreview(
+        tester,
+        _snapshot({
+          'chatContentHorizontalPadding': inset,
+          'userChatStyle': 'bubble',
+          'aiChatStyle': 'bubble',
+        }),
+      );
+      await tester.pumpAndSettle();
+      final transcriptPadding = find.descendant(
+        of: find.byType(ChatAppearancePreview),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Padding &&
+              widget.padding ==
+                  EdgeInsets.symmetric(horizontal: inset, vertical: 16),
+        ),
+      );
+      expect(transcriptPadding, findsOneWidget);
+      expect(tester.getSize(transcriptPadding).width, 380);
+      final padding = tester.widget<Padding>(transcriptPadding);
+      expect(
+        tester.getSize(find.byWidget(padding.child!)).width,
+        380 - inset * 2,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   for (final style in <String>['bubble', 'cursor']) {
     for (final width in <double>[280, 380]) {
       for (final wide in <bool>[false, true]) {
@@ -153,10 +186,10 @@ void main() {
             matching: find.byType(BubbleSurface),
           );
           final expectedMaximum = wide
-              ? 216.0
+              ? 288.0
               : avatar
-              ? 186.0
-              : 216.0;
+              ? 210.8
+              : 244.8;
           for (final surface in [ai, user]) {
             expect(
               _bubbleMaximumWidth(tester, surface),
@@ -411,7 +444,10 @@ void main() {
     );
     expect(ai.message.roleName, 'Operit');
     expect(ai.message.outputDurationMs, 1200);
-    expect(find.text(formatModelProviderLabel(ai.message, snapshot)), findsOneWidget);
+    expect(
+      find.text(formatModelProviderLabel(ai.message, snapshot)),
+      findsOneWidget,
+    );
     expect(
       find.textContaining(formatCompactTimingStats(ai.message)),
       findsWidgets,

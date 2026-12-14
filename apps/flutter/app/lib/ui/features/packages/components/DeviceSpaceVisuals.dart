@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'package:flutter/material.dart';
@@ -75,7 +76,12 @@ String _deviceTooltip(
       ? device.platform
       : device.deviceName;
   if (device.deviceId == currentDeviceId) {
-    return '$name · 本机';
+    return AppLocalizationContext.current.uiDeviceSpaceVisualsMessage(
+      (name).toString(),
+    );
   }
-  return '$name · ${device.online ? '在线' : '离线'}';
+  return AppLocalizationContext.current.uiDeviceSpaceVisualsMessage2(
+    (name).toString(),
+    (device.online).toString(),
+  );
 }

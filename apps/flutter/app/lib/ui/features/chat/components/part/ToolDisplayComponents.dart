@@ -11,7 +11,7 @@ import 'package:operit2/core/proxy/generated/CoreProxyModels.g.dart'
     as core_proxy;
 import 'package:operit2/core/proxy/ToolArguments.dart';
 
-import '../../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../../common/interactions/ChainedScrollController.dart';
 import '../../../../common/markdown/StreamMarkdownRenderer.dart';
 import 'ChatActivityDisclosure.dart';
@@ -214,6 +214,7 @@ class ToolPresentation {
     this.display,
     this.resultData,
     this.parameters,
+    this.detailsStatus,
   }) : _parameterSummary = parameterSummary;
 
   factory ToolPresentation.fromCall(
@@ -240,27 +241,30 @@ class ToolPresentation {
   }
 
   /// Builds a tool row from canonical arguments without interpreting text as XML.
-  factory ToolPresentation.fromStructuredCall(
+  static ToolPresentation fromStructuredCall(
     String toolName,
     core_proxy.ToolCallArguments arguments, {
     required String callId,
+    required String detailsUnavailableStatus,
     String result = '',
     bool? isSuccess,
     ToolDisplayDeclaration? display,
     Map<String, dynamic>? resultData,
   }) {
     var name = toolName;
-    var parameters = arguments;
+    core_proxy.ToolCallArguments? parameters = arguments;
+    var detailsUnavailable = false;
     if (toolName == 'package_proxy') {
       final target = arguments.values['tool_name'];
       final payload = arguments.values['params'];
-      if (target?.tag != 'string' || payload?.tag != 'object') {
-        throw const FormatException(
-          'Package calls require a tool name and parameter object',
-        );
+      final targetName = target?.tag == 'string' ? target!.text.trim() : '';
+      name = targetName.isEmpty ? toolName : target!.text;
+      if (targetName.isEmpty || payload?.tag != 'object') {
+        parameters = null;
+        detailsUnavailable = true;
+      } else {
+        parameters = payload!.fields;
       }
-      name = target!.text;
-      parameters = payload!.fields!;
     }
     return ToolPresentation(
       toolName: name,
@@ -271,6 +275,7 @@ class ToolPresentation {
       isSuccess: isSuccess,
       display: display,
       resultData: resultData,
+      detailsStatus: detailsUnavailable ? detailsUnavailableStatus : null,
       fileDiffs: fileDiffsForResult(result, resultData, display: display),
     );
   }
@@ -301,6 +306,7 @@ class ToolPresentation {
   final ToolDisplayDeclaration? display;
   final Map<String, dynamic>? resultData;
   final List<FileDiff> fileDiffs;
+  final String? detailsStatus;
 
   /// Formats the full parameter payload only when its details are requested.
   String get parameterSummary => parameters != null
@@ -460,9 +466,7 @@ class _ToolCallRowState extends State<ToolCallRow> {
   Widget build(BuildContext context) {
     final presentation = widget.presentation;
     final theme = Theme.of(context);
-    final l10n =
-        AppLocalizations.of(context) ??
-        lookupAppLocalizations(Localizations.localeOf(context));
+    final l10n = context.l10n;
     final title =
         presentation.display?.labelFor(
           Localizations.localeOf(context),
@@ -518,6 +522,17 @@ class _ToolCallRowState extends State<ToolCallRow> {
                       style: ChatActivityRowStyle.textStyle(context),
                     ),
                   ),
+                if (presentation.detailsStatus != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      presentation.detailsStatus!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ChatActivityRowStyle.textStyle(context),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 6),
                 if (widget.isStreaming)
                   const StreamingCursor()
@@ -651,11 +666,7 @@ class DirectoryListingDisplay extends StatelessWidget {
                 ),
               if (entries.isEmpty)
                 Text(
-                  (AppLocalizations.of(context) ??
-                          lookupAppLocalizations(
-                            Localizations.localeOf(context),
-                          ))
-                      .emptyFolder,
+                  (context.l10n).emptyFolder,
                   style: style.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

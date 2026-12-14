@@ -26,7 +26,7 @@ import '../../../../main/layout/SidebarDockController.dart';
 import '../../../../main/navigation/ToolPkgCatalogChangeBus.dart';
 import '../../../../main/components/DrawerContentDialogs.dart';
 
-import '../../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../../theme/OperitTheme.dart';
 import 'WorkspacePanelSurface.dart';
 import 'file_preview/WorkspaceTextDocument.dart';
@@ -35,6 +35,7 @@ import 'WorkspaceOverviewModels.dart';
 import 'WorkspaceOverviewContributionCatalog.dart';
 import 'WorkspaceTabContent.dart';
 import 'WorkspaceTabModels.dart';
+import 'WorkspaceFileOpener.dart';
 import 'WorkspaceArtifactOwner.dart';
 import 'WorkspaceArtifactPicker.dart';
 import 'WorkspaceDeviceSessionPicker.dart';
@@ -731,11 +732,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
   }) {
     if (_session.dirtyPluginFiles.contains(tab)) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.workspacePluginUnsavedChanges,
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.workspacePluginUnsavedChanges)),
       );
       return;
     }
@@ -1091,7 +1088,9 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     );
     final title = tabState.title.trim().isNotEmpty
         ? tabState.title.trim()
-        : (tabState.siteHost.isNotEmpty ? tabState.siteHost : '浏览器');
+        : (tabState.siteHost.isNotEmpty
+              ? tabState.siteHost
+              : context.l10n.browser);
     final tab = WorkspaceTab(
       kind: WorkspaceTabKind.browser,
       owner: owner,
@@ -1203,7 +1202,9 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        AppToastController.instance.show('打开浏览器失败: $error');
+        AppToastController.instance.show(
+          context.l10n.uiWorkspacePanelOpenBrowserTabAsync((error).toString()),
+        );
       }
     }
   }
@@ -1248,7 +1249,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
           WorkspaceTab(
             kind: WorkspaceTabKind.deviceSurface,
             title: chosen.surface.windowId == null
-                ? '主屏幕'
+                ? context.l10n.uiWorkspaceDeviceSurfaceContentSelectAction
                 : chosen.surface.title,
             icon: Icons.desktop_windows,
             owner: chosen.owner,
@@ -1260,7 +1261,9 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       });
     } catch (error) {
       if (mounted) {
-        AppToastController.instance.show('打开设备界面失败: $error');
+        AppToastController.instance.show(
+          context.l10n.uiWorkspacePanelOpenDeviceSurface((error).toString()),
+        );
       }
     }
   }
@@ -1529,10 +1532,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     final sessionsClient = WorkspaceTerminalSessions(
       targetNodeId: executionOwner.nodeId,
     );
-    final name = TerminalLabels.runtimeName(
-      AppLocalizations.of(context)!,
-      terminal,
-    );
+    final name = TerminalLabels.runtimeName(context.l10n, terminal);
     await launchWorkspaceTerminal(
       context: context,
       terminal: terminal.terminal,
@@ -1566,7 +1566,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     return showDialog<core_proxy.RuntimeTerminalTypeInfo>(
       context: context,
       builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
+        final l10n = context.l10n;
         return WorkspaceArtifactPicker(
           title: l10n.terminalProfileSelect,
           closeLabel: l10n.cancel,
@@ -1603,16 +1603,24 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     final directory =
         widget.fileDirectory?.trim() ?? widget.workspacePath?.trim();
     if (directory == null || directory.isEmpty) {
-      throw StateError('当前对话的文件目录尚未就绪');
+      throw StateError(
+        context.l10n.uiWorkspacePanelManualTerminalWorkingDirectory,
+      );
     }
     return directory;
   }
 
+  int _manualTerminalSequence = 0;
+
+  /// Numbers sessions independently of their displayed language or authored names.
   String _nextManualTerminalSessionName() {
-    final manualCount = _terminalSessionEntries
-        .where((session) => session.sessionName.trim().startsWith('手动终端'))
-        .length;
-    return '手动终端 ${manualCount + 1}';
+    if (_manualTerminalSequence < _terminalSessionEntries.length) {
+      _manualTerminalSequence = _terminalSessionEntries.length;
+    }
+    _manualTerminalSequence++;
+    return context.l10n.uiWorkspacePanelNextManualTerminalSessionName(
+      (_manualTerminalSequence).toString(),
+    );
   }
 
   /// Opens all online devices' terminal sessions.
@@ -1737,7 +1745,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                 ? sessionState.title.trim()
                 : (sessionState.siteHost.isNotEmpty
                       ? sessionState.siteHost
-                      : '浏览器');
+                      : context.l10n.browser);
             if (tab.title != newTitle || tab.url != sessionState.url) {
               tabs[i] = WorkspaceTab(
                 kind: tab.kind,
@@ -1875,9 +1883,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
             if (!mounted ||
                 widget.currentChatId != chatId ||
                 widget.workspacePath != workspacePath) {
-              throw StateError(
-                AppLocalizations.of(context)!.workspaceUnbindChanged,
-              );
+              throw StateError(context.l10n.workspaceUnbindChanged);
             }
             await onUnbindWorkspace();
           },
@@ -1906,7 +1912,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       builder: (context) => WorkspaceUnbindDialog(
         folderName: folder.name,
         onUnbindWorkspace: () async {
-          final l10n = AppLocalizations.of(context)!;
+          final l10n = context.l10n;
           if (!mounted ||
               widget.currentChatId != chatId ||
               widget.workspacePath != workspacePath ||
@@ -1957,16 +1963,14 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         (tab.filePath == path || tab.filePath?.startsWith('$path/') == true);
     if (operation != WorkspaceFileOperation.copy &&
         _session.dirtyPluginFiles.any(affected)) {
-      throw StateError(
-        AppLocalizations.of(context)!.workspacePluginUnsavedChanges,
-      );
+      throw StateError(context.l10n.workspacePluginUnsavedChanges);
     }
     if (operation != WorkspaceFileOperation.copy &&
         [
           ..._session.tabs,
           ..._session.secondaryTabs,
         ].any((tab) => affected(tab) && tab.textDocument?.isSaving == true)) {
-      throw StateError(AppLocalizations.of(context)!.workspaceFileSaving);
+      throw StateError(context.l10n.workspaceFileSaving);
     }
     await widget.onMutateWorkspaceFile!(operation, path, destination);
     if (!mounted ||
@@ -2046,7 +2050,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
 
   /// Opens the workspace folder picker for binding or mounting.
   void _openWorkspaceBindingPickerTab() {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     _openSingletonTab(
       WorkspaceTab(
         kind: WorkspaceTabKind.workspacePicker,
@@ -2359,8 +2363,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     path: entry.path,
     relativePath: entry.relativePath,
     readText: widget.onReadWorkspaceTextFile,
-    resolveOpener: () async =>
-        (await _fileOpeners(entry.path, entry.relativePath)).firstOrNull,
+    resolveOpeners: () => _fileOpeners(entry.path, entry.relativePath),
   );
 
   Future<List<PluginWorkspacePresentation>> _fileOpeners(
@@ -2374,58 +2377,43 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     chatId: widget.currentChatId,
   );
 
-  Future<void> _chooseFileOpener(WorkspaceTab tab) async {
+  /// Offers built-in editing, previews, and plugin openers beside the trigger.
+  Future<void> _chooseFileOpener(WorkspaceTab tab, [Offset? position]) async {
     final path = tab.filePath;
     if (path == null) return;
     final chatId = widget.currentChatId;
-    final l10n = AppLocalizations.of(context)!;
     try {
-      final openers = await _fileOpeners(tab.absolutePath ?? path, path);
+      final openers = WorkspaceFileOpener.forFile(
+        path,
+        await _fileOpeners(tab.absolutePath ?? path, path),
+      );
       if (!mounted ||
           !_containsWorkspaceTab(tab) ||
-          chatId != widget.currentChatId)
+          chatId != widget.currentChatId) {
         return;
-      final current = tab.pluginPresentation?.identity;
-      final selected = await showDialog<int>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: Text(l10n.workspaceOpenWith),
-          children: [
-            for (final (index, opener) in <PluginWorkspacePresentation?>[
-              null,
-              ...openers,
-            ].indexed)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, index),
-                child: Row(
-                  children: [
-                    Icon(
-                      current == opener?.identity
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        opener?.title ?? l10n.workspaceBuiltInPreview,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+      }
+      if (openers.isEmpty) return;
+      final current = tab.fileOpener?.identity;
+      final anchor = context.findRenderObject()! as RenderBox;
+      final selected = await WorkspaceFileOpener.showMenu(
+        context,
+        openers: openers,
+        selectedIdentity: current,
+        position:
+            position ?? anchor.localToGlobal(Offset(anchor.size.width, 38)),
       );
       if (!mounted ||
           selected == null ||
           chatId != widget.currentChatId ||
-          !_containsWorkspaceTab(tab))
+          !_containsWorkspaceTab(tab)) {
         return;
-      final opener = selected == 0 ? null : openers[selected - 1];
-      if (opener?.identity == current) return;
+      }
+      if (selected.identity == current) return;
+      final opener = selected.plugin;
       if (_session.dirtyPluginFiles.contains(tab) &&
-          (!await _confirmDiscardPluginFile() || !mounted))
+          (!await _confirmDiscardPluginFile() || !mounted)) {
         return;
+      }
       var document = tab.textDocument;
       if (opener != null &&
           document != null &&
@@ -2442,8 +2430,8 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       }
       if (opener != null) document = null;
       if (opener == null &&
-          (tab.previewKind == WorkspaceFilePreviewKind.text ||
-              tab.previewKind == WorkspaceFilePreviewKind.markdown)) {
+          workspaceFileKindSupportsText(selected.kind) &&
+          document == null) {
         document = WorkspaceTextDocument(
           await widget.onReadWorkspaceTextFile(path),
         );
@@ -2455,19 +2443,20 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       if (index < 0) return;
       setState(() {
         _session.dirtyPluginFiles.remove(tab);
-        tabs[index] = tab.withFileOpener(opener, document);
+        tabs[index] = tab.withFileOpener(selected, document);
         _setSelectedIndexForPane(pane, index);
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.maybeOf(
           context,
         )?.showSnackBar(SnackBar(content: Text('$error')));
+      }
     }
   }
 
   Future<bool> _confirmDiscardPluginFile() async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(

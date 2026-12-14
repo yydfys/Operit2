@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/proxy/generated/CoreProxyModels.g.dart' as core_proxy;
-import '../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../common/components/OperitDialog.dart';
 
 enum ConversationAction {
@@ -45,7 +45,7 @@ class _RenameConversationDialogState extends State<RenameConversationDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.renameConversationTitle),
       content: TextField(
@@ -76,7 +76,7 @@ class DeleteConversationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.deleteConversationTitle),
       content: Text(l10n.deleteConversationMessage(history.title)),
@@ -109,9 +109,9 @@ class DeleteWorkspaceDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return AlertDialog(
-      title: const Text('删除工作区'),
+      title: Text(context.l10n.uiDrawerContentLabel2),
       content: Text(
         recordMissing
             ? '该工作区的项目记录已缺失。确定解除所有会话与该工作区的绑定，并从侧边栏移除？\n\n会话和文件会保留。'
@@ -153,7 +153,7 @@ class ConversationActionDialog extends StatelessWidget {
   /// Offers chat actions and explicit detachment for existing workspace bindings.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return OperitDialogScaffold(
       title: l10n.chatHistory,
       maxWidth: 420,
@@ -201,7 +201,7 @@ class ConversationActionDialog extends StatelessWidget {
             if (canOpenInWindow)
               _ConversationActionTile(
                 icon: Icons.open_in_new,
-                label: '在新窗口打开',
+                label: context.l10n.uiDrawerContentDialogsLabel,
                 onTap: () =>
                     Navigator.of(context).pop(ConversationAction.openInWindow),
               ),
@@ -226,14 +226,14 @@ class ConversationActionDialog extends StatelessWidget {
             ),
             _ConversationActionTile(
               icon: Icons.folder_open_outlined,
-              label: '项目绑定',
+              label: context.l10n.uiCollapsedDrawerContentLabel,
               onTap: () =>
                   Navigator.of(context).pop(ConversationAction.bindWorkspace),
             ),
             if (canMoveToWorkspace)
               _ConversationActionTile(
                 icon: Icons.drive_file_move_outlined,
-                label: '移动到项目',
+                label: context.l10n.uiDrawerContentDialogsLabel2,
                 onTap: () => Navigator.of(
                   context,
                 ).pop(ConversationAction.moveToWorkspace),
@@ -393,7 +393,7 @@ class WorkspacePickerDialog extends StatelessWidget {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(context.l10n.cancel),
         ),
       ],
     );

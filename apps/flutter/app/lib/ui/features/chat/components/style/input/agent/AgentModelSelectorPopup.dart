@@ -15,7 +15,7 @@ import 'package:operit2/ui/features/settings/models/SettingsModels.dart';
 import '../../../../../../../core/proxy/generated/CoreProxyClients.g.dart';
 import '../../../../../../../core/proxy/generated/CoreProxyModels.g.dart'
     as core_proxy;
-import '../../../../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../../../../common/ThinkingLevelText.dart';
 import '../../../../../../common/ModelDisplayName.dart';
 import '../../../../../../common/contributions/ChatModelSelection.dart';
@@ -117,9 +117,7 @@ class _AgentModelSelectorPopupState extends State<AgentModelSelectorPopup> {
     final chatId = widget.currentChatId;
     if (_isDisallowedChatModel(model.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('禁止使用autoglm作为对话主模型。对话模型和ui控制模型是分离的，请选择任意一个别的聪明的大模型。'),
-        ),
+        SnackBar(content: Text(context.l10n.uiAgentModelSelectorPopupContent)),
       );
       return;
     }
@@ -372,9 +370,7 @@ class _AgentModelMenuSectionState extends State<AgentModelMenuSection> {
     final chatId = widget.currentChatId;
     if (_isDisallowedChatModel(model.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('禁止使用autoglm作为对话主模型。对话模型和ui控制模型是分离的，请选择任意一个别的聪明的大模型。'),
-        ),
+        SnackBar(content: Text(context.l10n.uiAgentModelSelectorPopupContent)),
       );
       return;
     }
@@ -454,17 +450,17 @@ class _AgentModelMenuSectionState extends State<AgentModelMenuSection> {
       initialData: _cachedData,
       builder: (context, snapshot) {
         if (snapshot.hasError && snapshot.data == null) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(12),
-            child: Text('模型配置不可用，请检查当前会话的模型绑定。'),
+            child: Text(context.l10n.uiAgentModelSelectorPopupChild),
           );
         }
         final data = snapshot.data;
         if (data == null) {
           return _SettingsHeaderRow(
             icon: Icons.data_object_outlined,
-            title: '模型',
-            value: '加载中...',
+            title: context.l10n.model,
+            value: context.l10n.uiAgentChatInputSectionMessage,
             expanded: _modelSectionExpanded,
             onTap: () {
               setState(() {
@@ -498,7 +494,7 @@ class _AgentModelMenuSectionState extends State<AgentModelMenuSection> {
           children: <Widget>[
             _SettingsHeaderRow(
               icon: Icons.data_object_outlined,
-              title: '模型',
+              title: context.l10n.model,
               value: modelDisplayName(
                 data.currentBinding.modelId,
                 listedName: listedNameInSummaries(
@@ -535,7 +531,8 @@ class _AgentModelMenuSectionState extends State<AgentModelMenuSection> {
                           clients: _clients,
                           popupContainerColor: embeddedPanelColor,
                           headerIcon: Icons.tune_outlined,
-                          headerTitle: '选择模型',
+                          headerTitle:
+                              context.l10n.uiAgentModelSelectorPopupHeaderTitle,
                           providers: data.providers,
                           summaries: data.summaries,
                           currentBinding: data.currentBinding,
@@ -773,7 +770,7 @@ class _AgentThinkingSliderRowState extends State<AgentThinkingSliderRow>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final on = _on;
     final last = widget.stops.length - 1;
     return Padding(
@@ -1031,7 +1028,10 @@ class _BoundModelSelection extends StatelessWidget {
           for (final participant in selection.participants) ...[
             const SizedBox(height: 8),
             Text(
-              '${participant.name} · ${participant.followsGlobal ? '跟随全局' : '固定模型'}',
+              context.l10n.uiAgentModelSelectorPopupChildren(
+                (participant.name).toString(),
+                (participant.followsGlobal).toString(),
+              ),
             ),
             Text(
               modelDisplayName(
@@ -1055,7 +1055,7 @@ class _BoundModelSelection extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          const Text('当前会话包含固定模型。请在角色卡设置中修改绑定，或改为“跟随全局模型”。'),
+          Text(context.l10n.uiAgentModelSelectorPopupChildren2),
         ],
       ),
     );
@@ -1100,7 +1100,7 @@ class AgentThinkingLevelRow extends StatelessWidget {
   /// Builds the control that fits the levels the model offers.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final levels = settings.levels;
     if (levels.isEmpty) {
       return thinkingAlwaysOn(settings.spec)
@@ -1145,7 +1145,7 @@ class _ThinkingNoteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SizedBox(
@@ -1180,7 +1180,7 @@ Future<core_proxy.ModelThinkingSettings?> _setChatThinkingLevel(
   String? chatId,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final failed = AppLocalizations.of(context)!.failed;
+  final failed = context.l10n.failed;
   try {
     final current = await ToolPkgChatUiCatalog(
       clients: clients,
@@ -1189,7 +1189,9 @@ Future<core_proxy.ModelThinkingSettings?> _setChatThinkingLevel(
     if (binding == null ||
         binding.providerId != data.currentBinding.providerId ||
         binding.modelId != data.currentBinding.modelId) {
-      throw StateError('当前会话模型已更改，请重新选择思考等级。');
+      throw StateError(
+        AppLocalizationContext.current.uiAgentModelSelectorPopupMessage,
+      );
     }
     return await clients.preferencesModelConfigManager.setThinkingLevelForModel(
       providerId: data.currentBinding.providerId,
@@ -1207,7 +1209,7 @@ class _ModelSelectorItem extends StatelessWidget {
     required this.clients,
     required this.popupContainerColor,
     this.headerIcon = Icons.data_object_outlined,
-    this.headerTitle = '模型:',
+    this.headerTitle,
     required this.providers,
     required this.summaries,
     required this.currentBinding,
@@ -1229,7 +1231,7 @@ class _ModelSelectorItem extends StatelessWidget {
   final GeneratedCoreProxyClients clients;
   final Color popupContainerColor;
   final IconData headerIcon;
-  final String headerTitle;
+  final String? headerTitle;
   final List<core_proxy.ProviderProfile> providers;
   final List<core_proxy.ProviderModelSummary> summaries;
   final core_proxy.FunctionModelBinding currentBinding;
@@ -1277,7 +1279,7 @@ class _ModelSelectorItem extends StatelessWidget {
         else
           _SettingsHeaderRow(
             icon: headerIcon,
-            title: headerTitle,
+            title: (headerTitle ?? context.l10n.uiAgentModelSelectorPopupTitle),
             value: modelDisplayName(
               currentBinding.modelId,
               listedName: listedNameInSummaries(
@@ -1305,7 +1307,7 @@ class _ModelSelectorItem extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
-                      '没有可用的模型',
+                      context.l10n.uiAgentModelSelectorPopupChild2,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -1362,7 +1364,7 @@ class _ModelSelectorItem extends StatelessWidget {
                             vertical: 4,
                           ),
                           child: Text(
-                            '管理配置',
+                            context.l10n.uiAgentModelSelectorPopupChild3,
                             style: textTheme.bodySmall?.copyWith(
                               color: colorScheme.primary,
                               fontWeight: OperitFontWeight.bold,
@@ -1769,7 +1771,9 @@ List<(String, List<core_proxy.ModelProfile>)> _modelFamilies(
 ) {
   final families = <String, List<core_proxy.ModelProfile>>{};
   for (final model in models) {
-    final family = _modelFamilyOf(model.id) ?? '其他';
+    final family =
+        _modelFamilyOf(model.id) ??
+        AppLocalizationContext.current.messageSenderOther;
     families.putIfAbsent(family, () => <core_proxy.ModelProfile>[]).add(model);
   }
   return families.entries.map((entry) => (entry.key, entry.value)).toList();
@@ -1799,7 +1803,7 @@ class _CurrentModelLine extends StatelessWidget {
         child: Row(
           children: <Widget>[
             Text(
-              '模型',
+              context.l10n.model,
               style: textTheme.labelSmall!.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -1867,7 +1871,7 @@ class _CurrentModelLine extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '配置管理',
+                    context.l10n.uiAgentModelSelectorPopupChild4,
                     style: textTheme.labelSmall!.copyWith(
                       color: colorScheme.primary,
                       fontWeight: OperitFontWeight.bold,
@@ -1996,12 +2000,12 @@ List<Widget> _modelMetaChips(
   final contextLabel = _formatContextChip(summary?.context.maxContextTokens);
   final chips = <Widget>[
     if (summary?.capabilities.directImage == true)
-      const _ModelMetaChip(label: '视觉', outlined: true),
-    if (summary?.thinking.supported == true)
       _ModelMetaChip(
-        label: AppLocalizations.of(context)!.thinkingChip,
+        label: AppLocalizationContext.current.uiAgentModelSelectorPopupLabel,
         outlined: true,
       ),
+    if (summary?.thinking.supported == true)
+      _ModelMetaChip(label: context.l10n.thinkingChip, outlined: true),
     if (contextLabel != null) _ModelMetaChip(label: contextLabel),
   ];
   if (chips.isEmpty) {
@@ -2121,7 +2125,7 @@ class _ManageIconButton extends StatelessWidget {
         onPressed: onPressed,
         padding: EdgeInsets.zero,
         iconSize: 14,
-        tooltip: '管理配置',
+        tooltip: context.l10n.uiAgentModelSelectorPopupChild3,
         visualDensity: VisualDensity.compact,
         icon: Icon(
           Icons.settings_outlined,

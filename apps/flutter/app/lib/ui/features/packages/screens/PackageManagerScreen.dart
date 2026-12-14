@@ -11,7 +11,7 @@ import 'package:operit_ui/operit_ui.dart' show OperitFontWeight;
 import '../../../../core/bridge/ProxyCoreRuntimeBridge.dart';
 import '../../../../core/host/AppToastController.dart';
 import '../../../../core/proxy/generated/CoreProxyClients.g.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../common/components/AnimatedLazyIndexedStack.dart';
 import '../../../common/components/PageActivityMixin.dart';
 import '../../../main/navigation/AppNavigationModels.dart';
@@ -36,12 +36,7 @@ import 'ExtensionsPane.dart';
 import 'MarketPane.dart';
 
 /// Package files that can be imported by dropping them on the page.
-const Set<String> _importableExtensions = <String>{
-  'toolpkg',
-  'js',
-  'ts',
-  'hjson',
-};
+const _importableExtensions = ExtensionCatalogController.packageExtensions;
 
 class PackageManagerScreen extends StatefulWidget {
   const PackageManagerScreen({
@@ -142,7 +137,7 @@ class _PackageManagerScreenState extends State<PackageManagerScreen>
   }
 
   void _reportSyncedChanges() {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final snapshot = _controller.snapshot;
     if (!mounted || snapshot == null) {
       return;
@@ -235,7 +230,7 @@ class _PackageManagerScreenState extends State<PackageManagerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final motion = ExtensionMotion.of(context);
     return ExtensionTopBar(
       title: (context) => _TopBarTitle(
@@ -390,7 +385,7 @@ class _PackageManagerScreenState extends State<PackageManagerScreen>
 
   /// Imports dropped files while ToolPkg updates keep their installation scope.
   Future<void> _importDropped(List<String> paths) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final rejected = <String>[];
     var imported = false;
     for (final path in paths) {
@@ -441,7 +436,7 @@ class _PackageManagerScreenState extends State<PackageManagerScreen>
         await _importFile(
           const XTypeGroup(
             label: 'Operit package',
-            extensions: <String>['toolpkg', 'hjson', 'js', 'ts'],
+            extensions: _importableExtensions,
           ),
           requireToolPkg: false,
         );
@@ -541,7 +536,7 @@ class _TopBarTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final motion = ExtensionMotion.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[tab, searchOpen, controller]),
@@ -727,7 +722,7 @@ class _DropOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     return Padding(
@@ -779,7 +774,7 @@ class _AddExtensionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final options = <_AddOption>[
       _AddOption(

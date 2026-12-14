@@ -5,7 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:operit2/l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import 'style/MessageHeaderMetadata.dart';
 
 import '../../../../core/logging/ClientLogger.dart';
@@ -222,7 +222,7 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
     BuildContext context,
     List<core_proxy.ToolPkgChatMessageMenuItem> toolPkgItems,
   ) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final message = widget.message;
     final isHidden = message.isHiddenUserPlaceholder;
     final items = <PopupMenuEntry<_MessageMenuSelection>>[
@@ -416,9 +416,7 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
-                  AppLocalizations.of(context)!.messageLocatorFavoriteFailed,
-                ),
+                content: Text(context.l10n.messageLocatorFavoriteFailed),
               ),
             );
           }
@@ -435,7 +433,6 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
         if (widget.isChatBusy) return;
         try {
           await widget.onRegenerateMessage?.call(widget.message.timestamp);
-          await widget.onRefresh?.call();
         } catch (error, stackTrace) {
           ClientLogger.e(
             'Failed to regenerate message',
@@ -579,7 +576,7 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
   }
 
   Future<void> _confirmDelete() async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final confirmed = await _confirm(
       l10n.chatMessageDeleteConfirmTitle,
       l10n.chatMessageDeleteConfirmMessage,
@@ -592,7 +589,7 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
   }
 
   Future<bool> _confirm(String title, String message) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final anchor = _menuPosition;
     final result = await showDialog<bool>(
       context: context,
@@ -623,7 +620,7 @@ class _MessageContextMenuState extends State<MessageContextMenu> {
   }
 
   Future<void> _showInfoDialog() {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final message = widget.message;
     final anchor = _menuPosition;
     return showDialog<void>(

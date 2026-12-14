@@ -1,3 +1,4 @@
+import 'package:operit2/core/logging/ClientLogger.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -21,6 +22,7 @@ import 'package:operit2/ui/features/chat/viewmodel/ChatViewModel.dart';
 import 'package:operit2/ui/theme/OperitTheme.dart';
 
 void main() {
+  setUpAll(ClientLogger.initialize);
   const captureDir = String.fromEnvironment('SYNC_ROUTE_SCREENSHOT_DIR');
   setUpAll(() async {
     if (captureDir.isEmpty) return;
@@ -357,27 +359,28 @@ void main() {
     },
   );
 
-  testWidgets('an offline execution owner can be replaced by an online device', (
-    tester,
-  ) async {
-    final bridge = _DeviceStatsBridge('offline');
-    await tester.pumpWidget(_app(bridge));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(TopBarDynamicCapsule));
-    await tester.pumpAndSettle();
-    expect(_selectedRow('windows-剑'), findsOneWidget);
+  testWidgets(
+    'an offline execution owner can be replaced by an online device',
+    (tester) async {
+      final bridge = _DeviceStatsBridge('offline');
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TopBarDynamicCapsule));
+      await tester.pumpAndSettle();
+      expect(_selectedRow('windows-剑'), findsOneWidget);
 
-    await tester.tap(_deviceSemantics('macos-arm64', '本机，在线'));
-    await tester.pumpAndSettle();
-    expect(bridge.switchCalls.single.args, {
-      'chatId': 'chat',
-      'targetNodeId': 'local',
-    });
-    expect(_selectedRow('macos-arm64'), findsOneWidget);
-    expect(_selectedRow('windows-剑'), findsNothing);
-    expect(find.textContaining('切换失败：'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await tester.tap(_deviceSemantics('macos-arm64', '本机，在线'));
+      await tester.pumpAndSettle();
+      expect(bridge.switchCalls.single.args, {
+        'chatId': 'chat',
+        'targetNodeId': 'local',
+      });
+      expect(_selectedRow('macos-arm64'), findsOneWidget);
+      expect(_selectedRow('windows-剑'), findsNothing);
+      expect(find.textContaining('切换失败：'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('a failed switch preserves selection and allows retry', (
     tester,
@@ -468,6 +471,54 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('context summary polling waits until compaction finishes', (
+    tester,
+  ) async {
+    final bridge = _DeviceStatsBridge('local');
+    final processingState = ValueNotifier<InputProcessingState>(
+      InputProcessingState.summarizing(message: 'chat_compressing_history'),
+    );
+    addTearDown(processingState.dispose);
+
+    await tester.pumpWidget(_app(bridge, processingState: processingState));
+    await tester.pump();
+    expect(bridge.summaryCalls, 0);
+
+    processingState.value = InputProcessingState.idle();
+    await tester.pump();
+    await tester.pump();
+    expect(bridge.summaryCalls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a summary poll already in flight stays quiet during compaction', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final bridge = _DeviceStatsBridge('local')..summaryGate = gate;
+    final processingState = ValueNotifier<InputProcessingState>(
+      InputProcessingState.idle(),
+    );
+    addTearDown(processingState.dispose);
+
+    await tester.pumpWidget(_app(bridge, processingState: processingState));
+    await tester.pump();
+    expect(bridge.summaryCalls, 1);
+    processingState.value = InputProcessingState.summarizing(
+      message: 'chat_compressing_history',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.tap(find.byType(TopBarDynamicCapsule));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+
+    expect(find.text('无法加载上下文信息'), findsNothing);
+    gate.complete();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'top bar capsule keeps its bounds across short and long statuses on phones',
@@ -636,51 +687,54 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('cache readout keeps the topology in place on hover and refresh', (
-    tester,
-  ) async {
-    final bridge = _DeviceStatsBridge('local')..cacheHitRate = 1;
-    await tester.pumpWidget(_app(bridge));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(TopBarDynamicCapsule));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'cache readout keeps the topology in place on hover and refresh',
+    (tester) async {
+      final bridge = _DeviceStatsBridge('local')..cacheHitRate = 1;
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TopBarDynamicCapsule));
+      await tester.pumpAndSettle();
 
-    final topology = find.text('节点与路由');
-    final initialTop = tester.getTopLeft(topology).dy;
-    final cache = find.text('缓存命中 100%');
-    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
-    await mouse.addPointer(location: const Offset(1, 1));
-    await mouse.moveTo(tester.getCenter(find.text('压缩')));
-    await tester.pump();
-    expect(find.text('压缩后保留关键上下文'), findsOneWidget);
-    expect(cache, findsOneWidget);
-    expect(tester.getTopLeft(topology).dy, initialTop);
+      final topology = find.text('节点与路由');
+      final initialTop = tester.getTopLeft(topology).dy;
+      final cache = find.text('缓存命中 100%');
+      final mouse = await tester.createGesture(
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: const Offset(1, 1));
+      await mouse.moveTo(tester.getCenter(find.text('压缩')));
+      await tester.pump();
+      expect(find.text('压缩后保留关键上下文'), findsOneWidget);
+      expect(cache, findsOneWidget);
+      expect(tester.getTopLeft(topology).dy, initialTop);
 
-    final legend = find.text('窗口 5.8k');
-    await mouse.moveTo(tester.getCenter(legend));
-    await tester.pump();
-    expect(legend, findsNWidgets(2));
-    expect(cache, findsOneWidget);
-    expect(tester.getTopLeft(topology).dy, initialTop);
-    await mouse.removePointer();
+      final legend = find.text('窗口 5.8k');
+      await mouse.moveTo(tester.getCenter(legend));
+      await tester.pump();
+      expect(legend, findsNWidgets(2));
+      expect(cache, findsOneWidget);
+      expect(tester.getTopLeft(topology).dy, initialTop);
+      await mouse.removePointer();
 
-    bridge.cacheHitRate = null;
-    await tester.tap(find.byIcon(Icons.refresh_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('缓存命中 —'), findsOneWidget);
-    expect(tester.getTopLeft(topology).dy, initialTop);
+      bridge.cacheHitRate = null;
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('缓存命中 —'), findsOneWidget);
+      expect(tester.getTopLeft(topology).dy, initialTop);
 
-    await tester.tap(find.text('仪表'));
-    await tester.pumpAndSettle();
-    final gaugeTop = tester.getTopLeft(topology).dy;
-    expect(find.text('—'), findsOneWidget);
-    bridge.cacheHitRate = 0;
-    await tester.tap(find.byIcon(Icons.refresh_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('0%'), findsOneWidget);
-    expect(tester.getTopLeft(topology).dy, gaugeTop);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await tester.tap(find.text('仪表'));
+      await tester.pumpAndSettle();
+      final gaugeTop = tester.getTopLeft(topology).dy;
+      expect(find.text('—'), findsOneWidget);
+      bridge.cacheHitRate = 0;
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('0%'), findsOneWidget);
+      expect(tester.getTopLeft(topology).dy, gaugeTop);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'displays compressed context threshold as limit with full max as supplement',

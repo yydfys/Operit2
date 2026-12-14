@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'package:flutter/material.dart';
@@ -58,7 +59,12 @@ class ArtifactVersionListDialog extends StatelessWidget {
         width: double.maxFinite,
         height: 520,
         child: versions.isEmpty
-            ? Center(child: Text('暂无可用版本', style: textTheme.bodyMedium))
+            ? Center(
+                child: Text(
+                  context.l10n.uiArtifactProjectNodeTreeDialogChild,
+                  style: textTheme.bodyMedium,
+                ),
+              )
             : ListView.separated(
                 padding: const EdgeInsets.only(top: 8),
                 itemCount: versions.length,
@@ -99,7 +105,7 @@ class ArtifactVersionListDialog extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              '最新',
+                              context.l10n.settingsUsageLogFilterRecent,
                               style: textTheme.labelSmall?.copyWith(
                                 color: colorScheme.onPrimaryContainer,
                                 fontWeight: OperitFontWeight.bold,

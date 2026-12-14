@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/bridge/ProxyCoreRuntimeBridge.dart';
 import '../../../../core/proxy/generated/CoreProxyClients.g.dart';
 import '../../../../core/proxy/generated/CoreProxyModels.g.dart' as core_proxy;
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../common/components/M3LoadingIndicator.dart';
 import '../../../common/components/OperitDialog.dart';
 import '../components/SettingsSatinControls.dart';
@@ -94,9 +94,8 @@ class _ToolSettingsPanelState extends State<ToolSettingsPanel>
     try {
       while (true) {
         final selected = _permissionMode!;
-        await widget.clients.permissionsToolPermissionSystem.saveAiPermissionMode(
-          mode: selected,
-        );
+        await widget.clients.permissionsToolPermissionSystem
+            .saveAiPermissionMode(mode: selected);
         if (selected == _permissionMode) break;
       }
     } finally {
@@ -109,7 +108,7 @@ class _ToolSettingsPanelState extends State<ToolSettingsPanel>
 
   Future<void> _requestHostAuthorization(_HostRequirement requirement) async {
     if (_requestingRequirement != null) return;
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     setState(() => _requestingRequirement = requirement.id);
     try {
       final data = await _future!;
@@ -136,7 +135,7 @@ class _ToolSettingsPanelState extends State<ToolSettingsPanel>
   }
 
   Future<void> _editMcpStartupTimeout(_ToolSettingsData data) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final seconds = await _NumberInputDialog.show(
       context: context,
       title: l10n.settingsToolsMcpStartupTimeout,
@@ -154,7 +153,7 @@ class _ToolSettingsPanelState extends State<ToolSettingsPanel>
 
   /// Edits the total deadline shared by one ToolPkg pre-hook chain.
   Future<void> _editToolPkgPreHookTimeout(_ToolSettingsData data) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final seconds = await _NumberInputDialog.show(
       context: context,
       title: l10n.settingsToolsToolPkgPreHookTimeout,
@@ -171,7 +170,7 @@ class _ToolSettingsPanelState extends State<ToolSettingsPanel>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return FutureBuilder<_ToolSettingsData>(
       future: _future,
       builder: (context, snapshot) {
@@ -354,6 +353,7 @@ class _ToolSettingsData {
 }
 
 enum _PermissionMode {
+  disabled(core_proxy.AiPermissionMode.disabled),
   readOnly(core_proxy.AiPermissionMode.readOnly),
   workspaceWrite(core_proxy.AiPermissionMode.workspaceWrite),
   full(core_proxy.AiPermissionMode.full);
@@ -364,6 +364,7 @@ enum _PermissionMode {
 
   String label(AppLocalizations l10n) {
     return switch (this) {
+      _PermissionMode.disabled => l10n.settingsToolsDisabled,
       _PermissionMode.readOnly => l10n.settingsToolsReadOnly,
       _PermissionMode.workspaceWrite => l10n.settingsToolsReadWrite,
       _PermissionMode.full => l10n.settingsToolsFullAccess,
@@ -372,6 +373,7 @@ enum _PermissionMode {
 
   IconData get icon {
     return switch (this) {
+      _PermissionMode.disabled => Icons.block_outlined,
       _PermissionMode.readOnly => Icons.visibility_outlined,
       _PermissionMode.workspaceWrite => Icons.edit_note_rounded,
       _PermissionMode.full => Icons.verified_user_outlined,
@@ -417,6 +419,7 @@ class _ModeHeaderTag extends StatelessWidget {
 
 Color _modeAccent(core_proxy.AiPermissionMode mode, ColorScheme scheme) {
   return switch (mode) {
+    core_proxy.AiPermissionMode.disabled => scheme.error,
     core_proxy.AiPermissionMode.readOnly => scheme.secondary,
     core_proxy.AiPermissionMode.workspaceWrite => scheme.primary,
     core_proxy.AiPermissionMode.full => scheme.tertiary,
@@ -434,7 +437,7 @@ class _PermissionModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final selectedEnum = _PermissionMode.values.firstWhere(
       (mode) => mode.permissionMode == selectedMode,
       orElse: () => _PermissionMode.workspaceWrite,
@@ -502,10 +505,7 @@ class _PermissionModeInsightTile extends StatelessWidget {
                     FadeTransition(opacity: animation, child: child),
                 layoutBuilder: (currentChild, previousChildren) => Stack(
                   alignment: AlignmentDirectional.centerStart,
-                  children: <Widget>[
-                    ...previousChildren,
-                    ?currentChild,
-                  ],
+                  children: <Widget>[...previousChildren, ?currentChild],
                 ),
                 child: Text(
                   description,
@@ -561,6 +561,17 @@ class _PermissionModeGlyphPainter extends CustomPainter {
     canvas.drawPath(shield, stroke);
 
     switch (mode) {
+      case core_proxy.AiPermissionMode.disabled:
+        canvas.drawLine(
+          Offset(size.width * 0.42, size.height * 0.42),
+          Offset(size.width * 0.58, size.height * 0.58),
+          stroke,
+        );
+        canvas.drawLine(
+          Offset(size.width * 0.58, size.height * 0.42),
+          Offset(size.width * 0.42, size.height * 0.58),
+          stroke,
+        );
       case core_proxy.AiPermissionMode.readOnly:
         canvas.drawCircle(
           Offset(size.width * 0.50, size.height * 0.49),
@@ -605,7 +616,7 @@ class _HostAuthorizationList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final satin = SettingsSatinPalette.of(theme);
@@ -681,7 +692,7 @@ class _HostAuthorizationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1117,7 +1128,7 @@ class _PermissionChain extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final satin = SettingsSatinPalette.of(theme);
@@ -1130,7 +1141,8 @@ class _PermissionChain extends StatelessWidget {
         '${data.host.displayName} · ${data.host.platform.value}',
       ),
       (l10n.settingsToolsRestrictions, '${mode.label} · ${mode.description}'),
-      (l10n.settingsToolsConfirmCalls, l10n.settingsToolsConfirmDirectCalls),
+      if (activeMode != core_proxy.AiPermissionMode.disabled)
+        (l10n.settingsToolsConfirmCalls, l10n.settingsToolsConfirmDirectCalls),
     ];
 
     return DecoratedBox(
@@ -1265,7 +1277,7 @@ class _AdvancedHostSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1528,6 +1540,10 @@ class _ModeSummary {
 
 _ModeSummary _modeFor(core_proxy.AiPermissionMode mode, AppLocalizations l10n) {
   return switch (mode) {
+    core_proxy.AiPermissionMode.disabled => _ModeSummary(
+      label: l10n.settingsToolsDisabled,
+      description: l10n.settingsToolsDisabledDescription,
+    ),
     core_proxy.AiPermissionMode.readOnly => _ModeSummary(
       label: l10n.settingsToolsReadOnly,
       description: l10n.settingsToolsReadOnlyDescription,
@@ -1588,7 +1604,7 @@ class _NumberInputDialogState extends State<_NumberInputDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return OperitDialogScaffold(
       title: widget.title,
       icon: const Icon(Icons.timer_outlined),

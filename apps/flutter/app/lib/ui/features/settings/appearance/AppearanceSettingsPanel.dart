@@ -9,7 +9,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:fvp/fvp.dart' show FvpCreateCancelledException;
 import 'package:operit_ui/operit_ui.dart'
-    show OperitFontWeight,
+    show
+        OperitFontWeight,
         ThemeAssetFailure,
         ThemeAssetFailureKind,
         ThemeAssetPurpose,
@@ -20,6 +21,7 @@ import 'package:operit_ui/operit_ui.dart'
         ThemeSurfaceRegion,
         ThemeSurfaceStyle,
         ThemeTopBarChrome,
+        decodeThemeImageBytes,
         themeImageFittedSize,
         themeImageMaxDimension,
         themeImageMaxPixels;
@@ -29,7 +31,7 @@ import '../../../../core/host/AppToastController.dart';
 import '../../../../core/logging/ClientLogger.dart';
 import '../../../../core/proxy/generated/CoreProxyClients.g.dart';
 import '../../../../data/preferences/UserPreferencesManager.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../chat/components/style/bubble/BubbleSurface.dart';
 import '../../../common/components/OperitDialog.dart';
 import '../../../common/layout/ApplicationZoom.dart';
@@ -110,15 +112,18 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     length: _appearanceSettingsTabs.length,
     vsync: this,
   );
-  final Map<_InspectTarget, GlobalKey> _targetKeys = <_InspectTarget, GlobalKey>{
-    for (final target in _InspectTarget.values) target: GlobalKey(),
-  };
+  final Map<_InspectTarget, GlobalKey> _targetKeys =
+      <_InspectTarget, GlobalKey>{
+        for (final target in _InspectTarget.values) target: GlobalKey(),
+      };
 
   final Set<int> _visitedTabs = <int>{0};
   bool _phoneViewport = false;
   Brightness? _brightnessOverride;
   bool? _mobilePreviewExpanded;
   bool _mobileSidebarOverlay = false;
+  bool _editingThemeColors = false;
+  bool _editingMessageColors = false;
   bool _surfaceMatrixExpanded = false;
   _InspectTarget? _focusedTarget;
   Timer? _focusTimer;
@@ -235,8 +240,8 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     BuildContext context,
     OperitThemeController themeController,
   ) async {
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => OperitDialogScaffold(
@@ -254,26 +259,27 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             child: Text(l10n.settingsAppearanceResetTheme),
           ),
         ],
-        child: Text(
-          isZh
-              ? '将当前主题恢复为默认参数？此操作保留其余主题，仅重置当前主题设置。'
-              : 'Reset this theme to default appearance parameters?',
-        ),
+        child: Text(context.l10n.uiAppearanceSettingsPanelChild),
       ),
     );
     if (confirmed == true) {
       await themeController.resetThemeSettings();
+      if (!mounted) return;
+      setState(() {
+        _editingThemeColors = false;
+        _editingMessageColors = false;
+        _surfaceMatrixExpanded = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final themeController = OperitTheme.of(context);
     final snapshot = themeController.themePreferenceSnapshot;
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return Scaffold(
       backgroundColor: scheme.surface,
@@ -356,16 +362,13 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                             ? scheme.surfaceContainerLowest.withValues(
                                 alpha: 0.48,
                               )
-                            : scheme.surfaceContainerLow.withValues(alpha: 0.52),
+                            : scheme.surfaceContainerLow.withValues(
+                                alpha: 0.52,
+                              ),
                         child: Column(
                           children: <Widget>[
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                12,
-                                10,
-                                12,
-                                8,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                               child: _AppearanceCategoryTrack(
                                 key: const ValueKey('appearance-editor-tabs'),
                                 controller: _tabController,
@@ -380,7 +383,6 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                             ),
                             Expanded(child: tabViews),
                             _StudioBridgeFooter(
-                              isZh: isZh,
                               onTap: () => openWebThemeStudio(context),
                             ),
                           ],
@@ -422,7 +424,6 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                   constraints: constraints,
                   snapshot: snapshot,
                   tabViews: tabViews,
-                  isZh: isZh,
                 );
               },
             ),
@@ -438,14 +439,13 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     required BoxConstraints constraints,
     required ThemePreferenceSnapshot snapshot,
     required Widget tabViews,
-    required bool isZh,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final previewExpanded =
         _mobilePreviewExpanded ?? (constraints.maxHeight >= 440);
     final Widget pinnedPreviewArea;
     if (previewExpanded) {
-      final previewHeight = (constraints.maxHeight * 0.42).clamp(0.0, 360.0);
+      final previewHeight = (constraints.maxHeight * 0.52).clamp(0.0, 460.0);
       pinnedPreviewArea = ConstrainedBox(
         constraints: BoxConstraints(maxHeight: previewHeight),
         child: _MobileLivePreviewPanel(
@@ -487,7 +487,11 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: <Widget>[
-                Icon(Icons.visibility_outlined, size: 18, color: scheme.primary),
+                Icon(
+                  Icons.visibility_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -536,9 +540,12 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     OperitThemeController themeController,
     ThemePreferenceSnapshot snapshot,
   ) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final selectedColorId = _selectedColorPresetId(snapshot);
+    final selectedColorId =
+        _editingThemeColors || snapshot.themePaletteJson != null
+        ? 'custom'
+        : _selectedColorPresetId(snapshot);
     final surfacePreset = _surfacePresetFromSnapshot(snapshot);
+    final customColors = _editableThemeColors(context, snapshot);
     return <Widget>[
       SatinSectionCard(
         cardKey: _targetKeys[_InspectTarget.mode],
@@ -562,8 +569,9 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
         children: <Widget>[
           _ThemeColorPresetSelector(
             selectedId: selectedColorId,
-            snapshot: snapshot,
+            customColors: customColors,
             onChanged: (preset) {
+              setState(() => _editingThemeColors = false);
               unawaited(
                 themeController.saveThemeSettings(
                   useCustomColors: preset.useCustomColors,
@@ -572,19 +580,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                 ),
               );
             },
-            onCustomTap: () {
-              final scheme = Theme.of(context).colorScheme;
-              unawaited(
-                themeController.saveThemeSettings(
-                  useCustomColors: true,
-                  customPrimaryColor:
-                      snapshot.customPrimaryColor ?? scheme.primary.toARGB32(),
-                  customSecondaryColor:
-                      snapshot.customSecondaryColor ??
-                      scheme.secondary.toARGB32(),
-                ),
-              );
-            },
+            onCustomTap: () => setState(() => _editingThemeColors = true),
           ),
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
@@ -594,7 +590,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                 ? Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: _InlineThemeColorDrawer(
-                      snapshot: snapshot,
+                      colors: customColors,
                       themeController: themeController,
                     ),
                   )
@@ -625,10 +621,11 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                       snapshot: snapshot,
                       onRegionChanged: (region, style) {
                         unawaited(
-                          themeController.saveAppearanceFields(<String, Object?>{
-                            'transparentSurfaceEnabled': true,
-                            region.jsonKey: style.name,
-                          }),
+                          themeController
+                              .saveAppearanceFields(<String, Object?>{
+                                'transparentSurfaceEnabled': true,
+                                region.jsonKey: style.name,
+                              }),
                         );
                       },
                     ),
@@ -636,9 +633,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                 : Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: _BodyText(
-                      isZh
-                          ? '全磨砂将统一启用磨砂透明；选择「分区域微调」可对侧栏、顶栏、气泡等 10 个部位独立调节。'
-                          : l10n.settingsAppearanceSurfaceCustomDescription,
+                      context.l10n.uiAppearanceSettingsPanelChild2,
                     ),
                   ),
           ),
@@ -653,7 +648,6 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     OperitThemeController themeController,
     ThemePreferenceSnapshot snapshot,
   ) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final hasBackgroundMedia =
         snapshot.backgroundImageUri != null &&
         snapshot.backgroundImageUri!.isNotEmpty;
@@ -682,12 +676,14 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             : null,
         children: <Widget>[
           _BackgroundMediaSelector(
-            isZh: isZh,
             hasMedia: hasBackgroundMedia,
             enabled: snapshot.useBackgroundImage,
             isVideo: isVideo,
             mediaUri: snapshot.backgroundImageUri,
-            mediaLabel: _backgroundImageLabel(l10n, snapshot.backgroundImageUri),
+            mediaLabel: _backgroundImageLabel(
+              l10n,
+              snapshot.backgroundImageUri,
+            ),
             chooseImageLabel: l10n.settingsAppearanceBackgroundChooseImage,
             chooseVideoLabel: l10n.settingsAppearanceBackgroundChooseVideo,
             disableTooltip: l10n.settingsAppearanceBackgroundDisable,
@@ -696,9 +692,9 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             videoMutedLabel: l10n.settingsAppearanceBackgroundVideoMuted,
             videoLoopLabel: l10n.settingsAppearanceBackgroundVideoLoop,
             opacity: snapshot.backgroundImageOpacity.clamp(0.1, 0.8),
-            opacityLabel: isZh ? '透明度' : 'Opacity',
+            opacityLabel: context.l10n.uiAppearanceSettingsPanelOpacityLabel,
             blurRadius: effectiveBlur,
-            blurLabel: isZh ? '模糊' : 'Blur',
+            blurLabel: context.l10n.uiAppearanceSettingsPanelBlurLabel,
             onPickImage: () {
               unawaited(_pickBackgroundImage(context, themeController));
             },
@@ -783,7 +779,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
     ThemePreferenceSnapshot snapshot,
   ) {
     final applicationZoom = ApplicationZoomScope.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final satin = ThemeSatinPalette.of(theme);
@@ -892,9 +888,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  isZh
-                      ? '界面缩放全局生效，不随单个主题配置保存。'
-                      : 'Interface scale applies app-wide and is not saved per theme.',
+                  context.l10n.uiAppearanceSettingsPanelChild3,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 11,
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.84),
@@ -922,11 +916,13 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
         snapshot.bubbleAiUseImage &&
         snapshot.bubbleAiImageUri != null &&
         snapshot.bubbleAiImageUri!.isNotEmpty;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final satin = ThemeSatinPalette.of(theme);
-    final msgColorPreset = _messageColorPresetFromSnapshot(snapshot);
+    final msgColorPreset = _editingMessageColors
+        ? _MessageColorPreset.custom
+        : _messageColorPresetFromSnapshot(snapshot);
     final chatPadding = snapshot.chatContentHorizontalPadding.clamp(0.0, 32.0);
     final chatPaddingText = chatPadding <= 0
         ? l10n.settingsAppearanceChatHorizontalPaddingEdge
@@ -1093,7 +1089,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.aspect_ratio_outlined,
-                label: isZh ? '宽屏布局' : l10n.settingsAppearanceWideLayout,
+                label: context.l10n.uiAppearanceSettingsPanelLabel,
                 tooltip: l10n.settingsAppearanceWideLayout,
                 value: snapshot.bubbleWideLayoutEnabled,
                 onChanged: (value) {
@@ -1107,7 +1103,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.rounded_corner_outlined,
-                label: isZh ? '卡片圆角' : l10n.settingsAppearanceRoundedMessages,
+                label: context.l10n.uiAppearanceSettingsPanelLabel2,
                 tooltip: l10n.settingsAppearanceRoundedMessages,
                 value:
                     snapshot.bubbleUserRoundedCornersEnabled &&
@@ -1124,7 +1120,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.account_circle_outlined,
-                label: isZh ? '显示头像' : l10n.settingsAppearanceShowAvatars,
+                label: context.l10n.uiAppearanceSettingsPanelLabel3,
                 tooltip: l10n.settingsAppearanceShowAvatars,
                 value: snapshot.bubbleShowAvatar,
                 onChanged: (value) {
@@ -1207,28 +1203,10 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                 ? Color(snapshot.bubbleAiBubbleColor!)
                 : null,
             onChanged: (value) {
+              setState(() => _editingMessageColors = false);
               unawaited(_applyMessageColorPreset(themeController, value));
             },
-            onCustomTap: () {
-              unawaited(
-                themeController.saveThemeSettings(
-                  cursorUserBubbleColor:
-                      snapshot.cursorUserBubbleColor ??
-                      scheme.primaryContainer.toARGB32(),
-                  bubbleUserBubbleColor:
-                      snapshot.bubbleUserBubbleColor ??
-                      scheme.primaryContainer.toARGB32(),
-                  bubbleAiBubbleColor:
-                      snapshot.bubbleAiBubbleColor ??
-                      scheme.surfaceContainerHighest.toARGB32(),
-                  bubbleUserTextColor:
-                      snapshot.bubbleUserTextColor ??
-                      scheme.onPrimaryContainer.toARGB32(),
-                  bubbleAiTextColor:
-                      snapshot.bubbleAiTextColor ?? scheme.onSurface.toARGB32(),
-                ),
-              );
-            },
+            onCustomTap: () => setState(() => _editingMessageColors = true),
           ),
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
@@ -1258,12 +1236,9 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                         child: _BackgroundMediaPickTile(
                           height: 66,
                           icon: Icons.person_outline,
-                          label: isZh
-                              ? '用户气泡'
-                              : l10n.settingsAppearanceUserBubbleImage,
-                          caption: isZh
-                              ? '点击选择贴图'
-                              : l10n.settingsAppearanceChooseUserBubbleImage,
+                          label: context.l10n.settingsAppearanceUserBubbleColor,
+                          caption:
+                              context.l10n.uiAppearanceSettingsPanelCaption,
                           onTap: () {
                             unawaited(
                               _pickBubbleImage(
@@ -1280,12 +1255,9 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                         child: _BackgroundMediaPickTile(
                           height: 66,
                           icon: Icons.smart_toy_outlined,
-                          label: isZh
-                              ? 'AI 气泡'
-                              : l10n.settingsAppearanceAiBubbleImage,
-                          caption: isZh
-                              ? '点击选择贴图'
-                              : l10n.settingsAppearanceChooseAiBubbleImage,
+                          label: context.l10n.settingsAppearanceAiBubbleColor,
+                          caption:
+                              context.l10n.uiAppearanceSettingsPanelCaption2,
                           onTap: () {
                             unawaited(
                               _pickBubbleImage(
@@ -1303,7 +1275,6 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       _BubbleImageSatinCard(
-                        isZh: isZh,
                         icon: Icons.person_outline,
                         title: l10n.settingsAppearanceUserBubbleImage,
                         active: userImageActive,
@@ -1313,7 +1284,8 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                           snapshot.bubbleUserImageUri,
                           snapshot.bubbleUserUseImage,
                         ),
-                        chooseLabel: l10n.settingsAppearanceChooseUserBubbleImage,
+                        chooseLabel:
+                            l10n.settingsAppearanceChooseUserBubbleImage,
                         adjustLabel:
                             l10n.settingsAppearanceBubbleImageAdjustUser,
                         clearTooltip:
@@ -1356,7 +1328,6 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
                       ),
                       const SizedBox(height: 8),
                       _BubbleImageSatinCard(
-                        isZh: isZh,
                         icon: Icons.smart_toy_outlined,
                         title: l10n.settingsAppearanceAiBubbleImage,
                         active: aiImageActive,
@@ -1445,9 +1416,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.psychology_outlined,
-                label: isZh
-                    ? '思考过程'
-                    : l10n.settingsAppearanceShowThinkingProcess,
+                label: context.l10n.thinkingProcess,
                 tooltip: l10n.settingsAppearanceShowThinkingProcess,
                 value: snapshot.showThinkingProcess,
                 onChanged: (value) {
@@ -1461,9 +1430,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.hourglass_top_outlined,
-                label: isZh
-                    ? '处理状态'
-                    : l10n.settingsAppearanceShowInputProcessingStatus,
+                label: context.l10n.uiAppearanceSettingsPanelLabel4,
                 tooltip: l10n.settingsAppearanceShowInputProcessingStatus,
                 value: snapshot.showInputProcessingStatus,
                 onChanged: (value) {
@@ -1477,7 +1444,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             ],
           ),
           const SizedBox(height: 10),
-          _SubGroupLabel(isZh ? '消息署名与身份' : 'Sender Identity'),
+          _SubGroupLabel(context.l10n.uiAppearanceSettingsPanelChildren),
           const SizedBox(height: 6),
           _SatinToggleGrid(
             maxColumns: 2,
@@ -1485,7 +1452,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.badge_outlined,
-                label: isZh ? '角色名' : l10n.settingsAppearanceShowRoleName,
+                label: context.l10n.uiAppearanceSettingsPanelLabel5,
                 tooltip: l10n.settingsAppearanceShowRoleName,
                 value: snapshot.showRoleName,
                 onChanged: (value) {
@@ -1497,7 +1464,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.person_outline,
-                label: isZh ? '用户名' : l10n.settingsAppearanceShowUserName,
+                label: context.l10n.uiAppearanceSettingsPanelLabel6,
                 tooltip: l10n.settingsAppearanceShowUserName,
                 value: snapshot.showUserName,
                 onChanged: (value) {
@@ -1509,7 +1476,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.memory_outlined,
-                label: isZh ? '模型名' : l10n.settingsAppearanceShowModelName,
+                label: context.l10n.uiAppearanceSettingsPanelLabel7,
                 tooltip: l10n.settingsAppearanceShowModelName,
                 value: snapshot.showModelName,
                 onChanged: (value) {
@@ -1521,9 +1488,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.cloud_outlined,
-                label: isZh
-                    ? '供应商'
-                    : l10n.settingsAppearanceShowModelProvider,
+                label: context.l10n.settingsModelProviderCategoryVendor,
                 tooltip: l10n.settingsAppearanceShowModelProvider,
                 value: snapshot.showModelProvider,
                 onChanged: (value) {
@@ -1535,16 +1500,14 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
             ],
           ),
           const SizedBox(height: 10),
-          _SubGroupLabel(isZh ? '统计与时间戳' : 'Stats & Timestamp'),
+          _SubGroupLabel(context.l10n.uiAppearanceSettingsPanelChildren2),
           const SizedBox(height: 6),
           _SatinToggleGrid(
             children: <Widget>[
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.data_usage_outlined,
-                label: isZh
-                    ? 'Token'
-                    : l10n.settingsAppearanceShowMessageTokenStats,
+                label: context.l10n.settingsUsageHeatmapMetricTokens,
                 tooltip: l10n.settingsAppearanceShowMessageTokenStats,
                 value: snapshot.showMessageTokenStats,
                 onChanged: (value) {
@@ -1558,9 +1521,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.timer_outlined,
-                label: isZh
-                    ? '耗时'
-                    : l10n.settingsAppearanceShowMessageTimingStats,
+                label: context.l10n.uiAppearanceSettingsPanelLabel8,
                 tooltip: l10n.settingsAppearanceShowMessageTimingStats,
                 value: snapshot.showMessageTimingStats,
                 onChanged: (value) {
@@ -1574,9 +1535,7 @@ class _AppearanceThemeEditorState extends State<_AppearanceThemeEditor>
               _SatinToggleChip(
                 fullWidth: true,
                 icon: Icons.schedule_outlined,
-                label: isZh
-                    ? '时间戳'
-                    : l10n.settingsAppearanceShowMessageTimestamp,
+                label: context.l10n.uiAppearanceSettingsPanelLabel9,
                 tooltip: l10n.settingsAppearanceShowMessageTimestamp,
                 value: snapshot.showMessageTimestamp,
                 onChanged: (value) {
@@ -1629,11 +1588,11 @@ class _AppearanceHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     final topPadding = MediaQuery.paddingOf(context).top;
     final snapshot = OperitTheme.of(context).themePreferenceSnapshot;
     final surfaceStyle = snapshot.surfaceStyleFor(ThemeSurfaceRegion.topBar);
@@ -1652,8 +1611,9 @@ class _AppearanceHeaderBar extends StatelessWidget {
             ThemeTopBarChrome(
               key: const ValueKey('appearance-editor-topbar'),
               navigationIcon: Icons.arrow_back,
-              navigationTooltip:
-                  MaterialLocalizations.of(context).backButtonTooltip,
+              navigationTooltip: MaterialLocalizations.of(
+                context,
+              ).backButtonTooltip,
               onNavigationPressed: onBack,
               topPadding: topPadding,
               contentColor: scheme.surface,
@@ -1676,7 +1636,7 @@ class _AppearanceHeaderBar extends StatelessWidget {
                   if (showAutoSave) ...<Widget>[
                     const SizedBox(width: 8),
                     SettingsInfoBadge(
-                      label: isZh ? '自动保存' : 'Auto-saved',
+                      label: context.l10n.uiAppearanceSettingsPanelLabel10,
                     ),
                   ],
                 ],
@@ -1686,7 +1646,7 @@ class _AppearanceHeaderBar extends StatelessWidget {
                   _EditorHeaderActionButton(
                     key: const ValueKey('appearance-open-web-studio'),
                     icon: Icons.open_in_new_rounded,
-                    label: isZh ? 'Theme Studio' : 'Web Studio',
+                    label: context.l10n.uiAppearanceSettingsPanelLabel11,
                     tooltip: 'https://web.operit.app/theme/',
                     accent: true,
                     onTap: onOpenStudio,
@@ -1696,7 +1656,7 @@ class _AppearanceHeaderBar extends StatelessWidget {
                 _EditorHeaderActionButton(
                   key: const ValueKey('appearance-reset-theme'),
                   icon: Icons.restart_alt_rounded,
-                  label: wide ? (isZh ? '重置' : 'Reset') : null,
+                  label: wide ? context.l10n.marketFilterReset : null,
                   tooltip: l10n.settingsAppearanceResetTheme,
                   onTap: onReset,
                 ),
@@ -1712,16 +1672,13 @@ class _AppearanceHeaderBar extends StatelessWidget {
 }
 
 class _AppearanceCategoryTrack extends StatelessWidget {
-  const _AppearanceCategoryTrack({
-    super.key,
-    required this.controller,
-  });
+  const _AppearanceCategoryTrack({super.key, required this.controller});
 
   final TabController controller;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -1886,7 +1843,8 @@ class _AppearanceCategorySegment extends StatefulWidget {
       _AppearanceCategorySegmentState();
 }
 
-class _AppearanceCategorySegmentState extends State<_AppearanceCategorySegment> {
+class _AppearanceCategorySegmentState
+    extends State<_AppearanceCategorySegment> {
   bool _hovered = false;
 
   @override
@@ -1990,7 +1948,9 @@ class _EditorHeaderActionButton extends StatelessWidget {
                     Text(
                       label!,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent ? satin.primaryLabelColor : scheme.onSurface,
+                        color: accent
+                            ? satin.primaryLabelColor
+                            : scheme.onSurface,
                         fontWeight: OperitFontWeight.medium,
                         fontSize: 12,
                       ),
@@ -2007,9 +1967,8 @@ class _EditorHeaderActionButton extends StatelessWidget {
 }
 
 class _StudioBridgeFooter extends StatefulWidget {
-  const _StudioBridgeFooter({required this.isZh, required this.onTap});
+  const _StudioBridgeFooter({required this.onTap});
 
-  final bool isZh;
   final VoidCallback onTap;
 
   @override
@@ -2034,7 +1993,9 @@ class _StudioBridgeFooterState extends State<_StudioBridgeFooter> {
         ),
         border: Border(
           top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: isDark ? 0.16 : 0.24),
+            color: scheme.outlineVariant.withValues(
+              alpha: isDark ? 0.16 : 0.24,
+            ),
           ),
         ),
       ),
@@ -2078,9 +2039,7 @@ class _StudioBridgeFooterState extends State<_StudioBridgeFooter> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      widget.isZh
-                          ? '全色阶与 .toolpkg 主题包工坊'
-                          : 'Full palette & .toolpkg studio',
+                      context.l10n.uiAppearanceSettingsPanelChild4,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -2149,11 +2108,8 @@ class _ChatAppearanceLivePreviewStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final showHint = constraints.maxWidth >= 660;
@@ -2185,9 +2141,7 @@ class _ChatAppearanceLivePreviewStage extends StatelessWidget {
                 if (showHint) ...<Widget>[
                   const SizedBox(width: 8),
                   SettingsInfoBadge(
-                    label: isZh
-                        ? '点击舞台元素定位调校'
-                        : 'Click stage regions to jump',
+                    label: context.l10n.uiAppearanceSettingsPanelLabel12,
                   ),
                 ],
                 if (showBrightnessToggle) ...<Widget>[
@@ -2198,7 +2152,7 @@ class _ChatAppearanceLivePreviewStage extends StatelessWidget {
                       (
                         value: null,
                         icon: Icons.brightness_auto_outlined,
-                        label: isZh ? '跟随' : 'Auto',
+                        label: context.l10n.uiAppearanceSettingsPanelLabel13,
                       ),
                       (
                         value: Brightness.light,
@@ -2222,12 +2176,12 @@ class _ChatAppearanceLivePreviewStage extends StatelessWidget {
                       (
                         value: false,
                         icon: Icons.desktop_windows_outlined,
-                        label: isZh ? '桌面' : 'Desktop',
+                        label: context.l10n.uiThemeLivePreviewDialogBuild,
                       ),
                       (
                         value: true,
                         icon: Icons.smartphone_outlined,
-                        label: isZh ? '手机' : 'Phone',
+                        label: context.l10n.uiThemeLivePreviewDialogBuild2,
                       ),
                     ],
                   ),
@@ -2303,10 +2257,10 @@ class _MobileLivePreviewPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     final useWindowFrame = maxHeight >= 220;
 
     return Container(
@@ -2351,7 +2305,7 @@ class _MobileLivePreviewPanel extends StatelessWidget {
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: Text(
-                      isZh ? '侧栏' : 'Sidebar',
+                      context.l10n.uiAppearanceSettingsPanelChild5,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: OperitFontWeight.medium,
                         color: showSidebarDrawer
@@ -2364,7 +2318,7 @@ class _MobileLivePreviewPanel extends StatelessWidget {
                 const SizedBox(width: 4),
               ],
               IconButton(
-                tooltip: isZh ? '切换试看明暗' : 'Cycle preview brightness',
+                tooltip: context.l10n.uiAppearanceSettingsPanelTooltip,
                 visualDensity: VisualDensity.compact,
                 iconSize: 17,
                 onPressed: () {
@@ -2460,16 +2414,15 @@ String _appearanceSettingsTabLabel(
   AppLocalizations l10n,
   _AppearanceSettingsTab tab,
 ) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
   return switch (tab) {
     _AppearanceSettingsTab.theme =>
-      isZh ? '色彩质感' : l10n.settingsAppearanceThemeSection,
+      l10n.uiAppearanceSettingsPanelMessage,
     _AppearanceSettingsTab.background =>
-      isZh ? '背景侧栏' : l10n.settingsAppearanceBackgroundSection,
+      l10n.uiAppearanceSettingsPanelMessage2,
     _AppearanceSettingsTab.typography =>
-      isZh ? '字体排版' : l10n.settingsAppearanceFontsSection,
+      l10n.uiAppearanceSettingsPanelMessage3,
     _AppearanceSettingsTab.interaction =>
-      isZh ? '对话交互' : l10n.settingsAppearanceInteractionTab,
+      l10n.uiAppearanceSettingsPanelMessage4,
   };
 }
 
@@ -2482,7 +2435,6 @@ Widget _buildSidebarBackgroundSection(
   Key? cardKey,
   bool highlighted = false,
 }) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
   final scheme = Theme.of(context).colorScheme;
   final color = snapshot.sidebarBackgroundColor == null
       ? scheme.surface
@@ -2530,7 +2482,6 @@ Widget _buildSidebarBackgroundSection(
         : null,
     children: <Widget>[
       _SidebarBackgroundEditor(
-        isZh: isZh,
         color: color,
         hasCustomColor: hasCustomColor,
         colorLabel: l10n.settingsAppearanceSidebarBackgroundColor,
@@ -2690,6 +2641,7 @@ Future<void> _pickBackgroundImage(
       backgroundMediaType: UserPreferencesManager.MEDIA_TYPE_IMAGE,
     );
   } catch (error, stackTrace) {
+    if (!context.mounted) return;
     _reportBackgroundImportFailure(
       context,
       ThemeAssetFailure.capture(
@@ -2727,6 +2679,7 @@ Future<void> _recropBackgroundImage(
       backgroundMediaType: UserPreferencesManager.MEDIA_TYPE_IMAGE,
     );
   } catch (error, stackTrace) {
+    if (!context.mounted) return;
     _reportBackgroundImportFailure(
       context,
       ThemeAssetFailure.capture(
@@ -2787,7 +2740,7 @@ Future<ThemeAssetImport?> _recropThemeImageAsset(
   }
 }
 
-/// Activates selected video bytes only after a successful, cleaned-up probe.
+/// Streams selected video into storage and verifies its file-backed decoder before activation.
 Future<void> _pickBackgroundVideo(
   BuildContext context,
   OperitThemeController themeController,
@@ -2805,14 +2758,15 @@ Future<void> _pickBackgroundVideo(
     // Null can mean either cancellation or an unsuccessful provider copy.
     if (file == null || !context.mounted) return;
     reference = file.name;
-    final bytes = await file.readAsBytes();
-    byteLength = bytes.length;
+    byteLength = await file.length();
     if (!context.mounted) return;
-
+    stage = ThemeAssetStage.importAsset;
+    final store = ThemeAssetStore();
+    final storagePath = await store.importVideoFile(file);
     stage = ThemeAssetStage.videoOpen;
-    final probe = ThemeVideoAssetLoader.fromBytes(
-      bytes: bytes,
-      reference: reference,
+    final probe = ThemeVideoAssetLoader(
+      resolver: store,
+      reference: storagePath,
     );
     var initialized = false;
     try {
@@ -2825,15 +2779,9 @@ Future<void> _pickBackgroundVideo(
     }
     if (!context.mounted) return;
 
-    stage = ThemeAssetStage.importAsset;
-    final imported = await ThemeAssetStore().importBytes(
-      bytes: bytes,
-      fileName: reference,
-    );
-    if (!context.mounted) return;
     await themeController.saveThemeSettings(
       useBackgroundImage: true,
-      backgroundImageUri: imported.storagePath,
+      backgroundImageUri: storagePath,
       backgroundMediaType: UserPreferencesManager.MEDIA_TYPE_VIDEO,
       videoBackgroundMuted: true,
       videoBackgroundLoop: true,
@@ -2842,6 +2790,7 @@ Future<void> _pickBackgroundVideo(
     // A replaced or cancelled request is not evidence of a broken video.
     return;
   } catch (error, stackTrace) {
+    if (!context.mounted) return;
     _reportBackgroundImportFailure(
       context,
       ThemeAssetFailure.capture(
@@ -2867,7 +2816,7 @@ void _reportBackgroundImportFailure(
 ) {
   ClientLogger.w(failure.details, tag: 'ThemeAppearance');
   if (!context.mounted) return;
-  final l10n = AppLocalizations.of(context)!;
+  final l10n = context.l10n;
   final reference = ThemeAssetFailure.safeReference(failure.reference);
   final name = reference.replaceAll('\\', '/').split('/').last.trim();
   final readableReference =
@@ -2952,7 +2901,10 @@ Future<Uint8List?> _showThemeImageCropDialog(
   required Uint8List bytes,
   required double aspectRatio,
 }) async {
-  final sourceImage = await _decodeThemeImage(bytes);
+  final sourceImage = await decodeThemeImageBytes(
+    'crop.png', bytes, allowOversized: true,
+    targetSize: MediaQuery.sizeOf(context) * MediaQuery.devicePixelRatioOf(context),
+  );
   if (!context.mounted) {
     sourceImage.dispose();
     return null;
@@ -2966,17 +2918,6 @@ Future<Uint8List?> _showThemeImageCropDialog(
       );
     },
   );
-}
-
-/// Decodes selected image bytes for the crop editor.
-Future<ui.Image> _decodeThemeImage(Uint8List bytes) async {
-  final codec = await ui.instantiateImageCodec(bytes);
-  try {
-    final frame = await codec.getNextFrame();
-    return frame.image;
-  } finally {
-    codec.dispose();
-  }
 }
 
 class _ThemeImageCropSettings {
@@ -3063,15 +3004,16 @@ class _ThemeImageCropDialogState extends State<_ThemeImageCropDialog> {
 
     var nextOffsetX = _offsetX;
     if (xRange > 0.5 && viewportSize.width > 0) {
-      nextOffsetX = (nextOffsetX -
-              (delta.dx * (cropWidth / viewportSize.width)) / xRange)
-          .clamp(-1.0, 1.0);
+      nextOffsetX =
+          (nextOffsetX - (delta.dx * (cropWidth / viewportSize.width)) / xRange)
+              .clamp(-1.0, 1.0);
     }
     var nextOffsetY = _offsetY;
     if (yRange > 0.5 && viewportSize.height > 0) {
-      nextOffsetY = (nextOffsetY -
-              (delta.dy * (cropHeight / viewportSize.height)) / yRange)
-          .clamp(-1.0, 1.0);
+      nextOffsetY =
+          (nextOffsetY -
+                  (delta.dy * (cropHeight / viewportSize.height)) / yRange)
+              .clamp(-1.0, 1.0);
     }
 
     setState(() {
@@ -3084,8 +3026,8 @@ class _ThemeImageCropDialogState extends State<_ThemeImageCropDialog> {
   /// Builds the direct-manipulation crop editor with zoom and reset controls.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final satin = ThemeSatinPalette.of(theme);
@@ -3251,7 +3193,7 @@ class _ThemeImageCropDialogState extends State<_ThemeImageCropDialog> {
                   ),
                   const SizedBox(width: 4),
                   IconButton(
-                    tooltip: isZh ? '重置视角' : 'Reset',
+                    tooltip: context.l10n.uiAppearanceSettingsPanelTooltip2,
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
@@ -3281,7 +3223,7 @@ class _ThemeImageCropDialogState extends State<_ThemeImageCropDialog> {
           ),
           const SizedBox(height: 6),
           Text(
-            isZh ? '拖拽移动画面 · 滚轮或双指缩放' : 'Drag to pan · Scroll or pinch to zoom',
+            context.l10n.uiAppearanceSettingsPanelChildren3,
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 11,
@@ -3485,6 +3427,7 @@ Future<void> _pickDeviceFont(
       bytes: selected.bytes,
       fileName: 'device-font.ttf',
     );
+    if (!context.mounted) return;
     await themeController.saveThemeSettings(
       useCustomFont: true,
       fontType: UserPreferencesManager.FONT_TYPE_DEVICE,
@@ -3510,7 +3453,7 @@ Future<void> _pickCustomFont(
       customFontPath: imported.storagePath,
     );
   } catch (error) {
-    _showFontImportError(context, error);
+    if (context.mounted) _showFontImportError(context, error);
   }
 }
 
@@ -3525,8 +3468,7 @@ Future<ThemeAssetImport?> _selectThemeFont() async {
 }
 
 void _showFontImportError(BuildContext context, Object error) {
-  if (!context.mounted) return;
-  final l10n = AppLocalizations.of(context)!;
+  final l10n = context.l10n;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(l10n.settingsAppearanceThemeConfigFailed('$error'))),
   );
@@ -3538,19 +3480,23 @@ Future<void> _pickCodeDeviceFont(
   OperitThemeController themeController,
 ) async {
   try {
-    final selected = await showDeviceFontPicker(context, selectedName: null);
-    if (selected == null) return;
+    final selected = await showDeviceFontPicker(
+      context,
+      selectedName: themeController.themePreferenceSnapshot.codeFontSystemName,
+    );
+    if (selected == null || !context.mounted) return;
     final imported = await ThemeAssetStore().importFontBytes(
       bytes: selected.bytes,
       fileName: 'device-font.ttf',
     );
+    if (!context.mounted) return;
     await themeController.saveThemeSettings(
       codeFontType: UserPreferencesManager.FONT_TYPE_DEVICE,
       codeFontSystemName: selected.name,
       codeFontPath: imported.storagePath,
     );
   } catch (error) {
-    _showFontImportError(context, error);
+    if (context.mounted) _showFontImportError(context, error);
   }
 }
 
@@ -3561,13 +3507,13 @@ Future<void> _pickCodeCustomFont(
 ) async {
   try {
     final imported = await _selectThemeFont();
-    if (imported == null) return;
+    if (imported == null || !context.mounted) return;
     await themeController.saveThemeSettings(
       codeFontType: UserPreferencesManager.FONT_TYPE_FILE,
       codeFontPath: imported.storagePath,
     );
   } catch (error) {
-    _showFontImportError(context, error);
+    if (context.mounted) _showFontImportError(context, error);
   }
 }
 
@@ -3585,7 +3531,7 @@ Future<void> _pickBubbleImage(
   OperitThemeController themeController, {
   required bool isUser,
 }) async {
-  final l10n = AppLocalizations.of(context)!;
+  final l10n = context.l10n;
   try {
     const imageGroup = XTypeGroup(
       label: 'image',
@@ -3920,8 +3866,18 @@ Future<void> _showBubbleImageAdjustDialog(
   ThemePreferenceSnapshot snapshot, {
   required bool isUser,
 }) async {
-  final l10n = AppLocalizations.of(context)!;
+  final l10n = context.l10n;
   final colorScheme = Theme.of(context).colorScheme;
+  var contentPadding = EdgeInsets.fromLTRB(
+    isUser
+        ? snapshot.bubbleUserContentPaddingLeft
+        : snapshot.bubbleAiContentPaddingLeft,
+    12,
+    isUser
+        ? snapshot.bubbleUserContentPaddingRight
+        : snapshot.bubbleAiContentPaddingRight,
+    12,
+  );
   var draft = BubbleImageStyle(
     imagePath: (isUser
         ? snapshot.bubbleUserImageUri
@@ -4003,7 +3959,9 @@ Future<void> _showBubbleImageAdjustDialog(
           child: BubbleImageAdjustEditor(
             initialStyle: draft,
             onChanged: (value) => draft = value,
-            previewBuilder: (context, style) => BubbleSurface(
+            initialContentPadding: contentPadding,
+            onContentPaddingChanged: (value) => contentPadding = value,
+            previewBuilder: (context, style, padding) => BubbleSurface(
               color: previewColor,
               borderRadius: BorderRadius.circular(
                 (isUser
@@ -4014,16 +3972,7 @@ Future<void> _showBubbleImageAdjustDialog(
               ),
               imageStyle: style,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  isUser
-                      ? snapshot.bubbleUserContentPaddingLeft
-                      : snapshot.bubbleAiContentPaddingLeft,
-                  12,
-                  isUser
-                      ? snapshot.bubbleUserContentPaddingRight
-                      : snapshot.bubbleAiContentPaddingRight,
-                  12,
-                ),
+                padding: padding,
                 child: Text(
                   l10n.settingsAppearanceBubbleImagePreviewText,
                   style: Theme.of(
@@ -4058,6 +4007,8 @@ Future<void> _showBubbleImageAdjustDialog(
       bubbleUserImageRepeatYStart: result.repeatYStartRatio,
       bubbleUserImageRepeatYEnd: result.repeatYEndRatio,
       bubbleUserImageScale: result.imageScale,
+      bubbleUserContentPaddingLeft: contentPadding.left,
+      bubbleUserContentPaddingRight: contentPadding.right,
     );
   } else {
     await themeController.saveThemeSettings(
@@ -4070,6 +4021,8 @@ Future<void> _showBubbleImageAdjustDialog(
       bubbleAiImageRepeatYStart: result.repeatYStartRatio,
       bubbleAiImageRepeatYEnd: result.repeatYEndRatio,
       bubbleAiImageScale: result.imageScale,
+      bubbleAiContentPaddingLeft: contentPadding.left,
+      bubbleAiContentPaddingRight: contentPadding.right,
     );
   }
 }
@@ -4105,24 +4058,10 @@ class _FontSlotSection extends StatefulWidget {
 
 class _FontSlotSectionState extends State<_FontSlotSection> {
   _FontSection _section = _FontSection.normal;
+  bool _editingSeparateFonts = false;
 
-  _FontSourceKind _normalSource(ThemePreferenceSnapshot snapshot) {
-    return switch (snapshot.fontType) {
-      UserPreferencesManager.FONT_TYPE_DEVICE => _FontSourceKind.device,
-      UserPreferencesManager.FONT_TYPE_FILE => _FontSourceKind.file,
-      _ => _FontSourceKind.system,
-    };
-  }
-
-  _FontSourceKind _codeSource(ThemePreferenceSnapshot snapshot) {
-    return switch (snapshot.codeFontType) {
-      UserPreferencesManager.FONT_TYPE_DEVICE => _FontSourceKind.device,
-      UserPreferencesManager.FONT_TYPE_FILE => _FontSourceKind.file,
-      _ => _FontSourceKind.system,
-    };
-  }
-
-  _FontSourceKind _sideSource(String fontType) {
+  /// Resolves the same source options for all font slots.
+  _FontSourceKind _fontSource(String fontType) {
     return switch (fontType) {
       UserPreferencesManager.FONT_TYPE_DEVICE => _FontSourceKind.device,
       UserPreferencesManager.FONT_TYPE_FILE => _FontSourceKind.file,
@@ -4165,6 +4104,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
         bytes: selected.bytes,
         fileName: 'device-font.ttf',
       );
+      if (!mounted) return;
       await _saveSideFont(
         saveUser: saveUser,
         saveAi: saveAi,
@@ -4200,14 +4140,14 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
   Widget _buildBubbleFontControls({
     required BuildContext context,
     required AppLocalizations l10n,
-    required bool isZh,
+
     required bool saveUser,
     required bool saveAi,
     required String fontType,
     required String? systemFontName,
     required String? customFontPath,
   }) {
-    final source = _sideSource(fontType);
+    final source = _fontSource(fontType);
     final hasFile =
         fontType == UserPreferencesManager.FONT_TYPE_FILE &&
         customFontPath != null &&
@@ -4250,15 +4190,11 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
               );
             }
           },
-          items: <({
-            _FontSourceKind value,
-            IconData? icon,
-            String label,
-          })>[
+          items: <({_FontSourceKind value, IconData? icon, String label})>[
             (
               value: _FontSourceKind.system,
               icon: null,
-              label: isZh ? '内置预设' : 'Preset',
+              label: context.l10n.uiAppearanceSettingsPanelLabel14,
             ),
             (
               value: _FontSourceKind.device,
@@ -4296,7 +4232,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
             subtitle: hasDevice
                 ? systemFontName
                 : l10n.settingsAppearanceChooseDeviceFont,
-            actionLabel: isZh ? '选择' : 'Pick',
+            actionLabel: context.l10n.appUpdateChooseInstaller,
             actionIcon: Icons.text_fields_rounded,
             onAction: () => _pickSideDeviceFont(
               saveUser: saveUser,
@@ -4309,7 +4245,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
             icon: Icons.folder_open_outlined,
             title: l10n.settingsAppearanceCustomFont,
             subtitle: _customFontLabel(l10n, hasFile ? customFontPath : null),
-            actionLabel: isZh ? '导入' : 'Import',
+            actionLabel: context.l10n.localModelsHubImport,
             actionIcon: Icons.file_upload_outlined,
             onAction: () =>
                 _pickSideCustomFont(saveUser: saveUser, saveAi: saveAi),
@@ -4364,12 +4300,12 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     final snapshot = widget.snapshot;
     final themeController = widget.controller;
-    final normalSource = _normalSource(snapshot);
-    final codeSource = _codeSource(snapshot);
+    final normalSource = _fontSource(snapshot.fontType);
+    final codeSource = _fontSource(snapshot.codeFontType);
     final hasCustomFont =
         snapshot.fontType == UserPreferencesManager.FONT_TYPE_FILE &&
         snapshot.customFontPath != null &&
@@ -4390,15 +4326,12 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
     final userActive = snapshot.bubbleUserUseCustomFont;
     final aiActive = snapshot.bubbleAiUseCustomFont;
     final bubbleEnabled = userActive || aiActive;
-    final bubbleSplit = !userActive == !aiActive
-        ? userActive &&
-              aiActive &&
-              (snapshot.bubbleUserFontType != snapshot.bubbleAiFontType ||
-                  snapshot.bubbleUserSystemFontName !=
-                      snapshot.bubbleAiSystemFontName ||
-                  snapshot.bubbleUserCustomFontPath !=
-                      snapshot.bubbleAiCustomFontPath)
-        : true;
+    final bubbleSplit =
+        _editingSeparateFonts ||
+        userActive != aiActive ||
+        snapshot.bubbleUserFontType != snapshot.bubbleAiFontType ||
+        snapshot.bubbleUserSystemFontName != snapshot.bubbleAiSystemFontName ||
+        snapshot.bubbleUserCustomFontPath != snapshot.bubbleAiCustomFontPath;
 
     final normalFace = _specimenFontFamily(
       snapshot.fontType,
@@ -4413,7 +4346,9 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
     );
     final bubbleFace = bubbleEnabled
         ? _specimenFontFamily(
-            userActive ? snapshot.bubbleUserFontType : snapshot.bubbleAiFontType,
+            userActive
+                ? snapshot.bubbleUserFontType
+                : snapshot.bubbleAiFontType,
             userActive
                 ? snapshot.bubbleUserSystemFontName
                 : snapshot.bubbleAiSystemFontName,
@@ -4427,12 +4362,15 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
         ? l10n.settingsAppearanceCodeFontBuiltin
         : hasCodeDeviceFont
         ? snapshot.codeFontSystemName!
-        : _codeFontLabel(l10n, hasCodeCustomFont ? snapshot.codeFontPath : null);
+        : _codeFontLabel(
+            l10n,
+            hasCodeCustomFont ? snapshot.codeFontPath : null,
+          );
     final bubbleSummary = !bubbleEnabled
-        ? (isZh ? '跟随正文' : 'Follows')
+        ? context.l10n.uiAppearanceSettingsPanelBuild
         : bubbleSplit
-        ? (isZh ? '分侧设置' : 'Split')
-        : (isZh ? '统一覆盖' : 'Unified');
+        ? context.l10n.uiAppearanceSettingsPanelBuild2
+        : context.l10n.uiAppearanceSettingsPanelBuild3;
 
     final Widget activeDetail = KeyedSubtree(
       key: ValueKey<_FontSection>(_section),
@@ -4440,7 +4378,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
         children: <Widget>[
           if (_section == _FontSection.normal) ...<Widget>[
             _AppearanceFieldBlock(
-              label: isZh ? '字体来源' : l10n.settingsAppearanceFontFamily,
+              label: context.l10n.uiAppearanceSettingsPanelLabel15,
               child: SatinSegmentedControl<_FontSourceKind>(
                 value: normalSource,
                 onChanged: (next) {
@@ -4467,27 +4405,24 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                     unawaited(_pickCustomFont(context, themeController));
                   }
                 },
-                items: <({
-                  _FontSourceKind value,
-                  IconData? icon,
-                  String label,
-                })>[
-                  (
-                    value: _FontSourceKind.system,
-                    icon: null,
-                    label: isZh ? '内置预设' : 'Preset',
-                  ),
-                  (
-                    value: _FontSourceKind.device,
-                    icon: null,
-                    label: l10n.settingsAppearanceDeviceFonts,
-                  ),
-                  (
-                    value: _FontSourceKind.file,
-                    icon: null,
-                    label: l10n.settingsAppearanceFontCustom,
-                  ),
-                ],
+                items:
+                    <({_FontSourceKind value, IconData? icon, String label})>[
+                      (
+                        value: _FontSourceKind.system,
+                        icon: null,
+                        label: context.l10n.uiAppearanceSettingsPanelLabel14,
+                      ),
+                      (
+                        value: _FontSourceKind.device,
+                        icon: null,
+                        label: l10n.settingsAppearanceDeviceFonts,
+                      ),
+                      (
+                        value: _FontSourceKind.file,
+                        icon: null,
+                        label: l10n.settingsAppearanceFontCustom,
+                      ),
+                    ],
               ),
             ),
             const SizedBox(height: 10),
@@ -4512,7 +4447,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 subtitle: hasDeviceFont
                     ? snapshot.systemFontName!
                     : l10n.settingsAppearanceChooseDeviceFont,
-                actionLabel: isZh ? '选择' : 'Pick',
+                actionLabel: context.l10n.appUpdateChooseInstaller,
                 actionIcon: Icons.text_fields_rounded,
                 onAction: () => _pickDeviceFont(
                   context,
@@ -4528,7 +4463,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                   l10n,
                   hasCustomFont ? snapshot.customFontPath : null,
                 ),
-                actionLabel: isZh ? '导入' : 'Import',
+                actionLabel: context.l10n.localModelsHubImport,
                 actionIcon: Icons.folder_open_outlined,
                 onAction: () {
                   unawaited(_pickCustomFont(context, themeController));
@@ -4568,11 +4503,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                   unawaited(_pickCodeCustomFont(context, themeController));
                 }
               },
-              items: <({
-                _FontSourceKind value,
-                IconData? icon,
-                String label,
-              })>[
+              items: <({_FontSourceKind value, IconData? icon, String label})>[
                 (
                   value: _FontSourceKind.system,
                   icon: null,
@@ -4598,7 +4529,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 subtitle: hasCodeDeviceFont
                     ? snapshot.codeFontSystemName!
                     : l10n.settingsAppearanceChooseDeviceFont,
-                actionLabel: isZh ? '选择' : 'Pick',
+                actionLabel: context.l10n.appUpdateChooseInstaller,
                 actionIcon: Icons.text_fields_rounded,
                 onAction: () =>
                     unawaited(_pickCodeDeviceFont(context, themeController)),
@@ -4612,7 +4543,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                   l10n,
                   hasCodeCustomFont ? snapshot.codeFontPath : null,
                 ),
-                actionLabel: isZh ? '导入' : 'Import',
+                actionLabel: context.l10n.localModelsHubImport,
                 actionIcon: Icons.file_upload_outlined,
                 onAction: () {
                   unawaited(_pickCodeCustomFont(context, themeController));
@@ -4638,25 +4569,10 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
               title: l10n.settingsAppearanceEnableBubbleFont,
               value: bubbleEnabled,
               onChanged: (enable) {
-                if (!enable) {
-                  unawaited(
-                    themeController.saveThemeSettings(
-                      bubbleUserUseCustomFont: false,
-                      bubbleAiUseCustomFont: false,
-                    ),
-                  );
-                  return;
-                }
                 unawaited(
                   themeController.saveThemeSettings(
-                    bubbleUserUseCustomFont: true,
-                    bubbleAiUseCustomFont: true,
-                    bubbleUserFontType: snapshot.bubbleUserFontType,
-                    bubbleUserSystemFontName: snapshot.bubbleUserSystemFontName,
-                    bubbleUserCustomFontPath: snapshot.bubbleUserCustomFontPath,
-                    bubbleAiFontType: snapshot.bubbleUserFontType,
-                    bubbleAiSystemFontName: snapshot.bubbleUserSystemFontName,
-                    bubbleAiCustomFontPath: snapshot.bubbleUserCustomFontPath,
+                    bubbleUserUseCustomFont: enable,
+                    bubbleAiUseCustomFont: enable,
                   ),
                 );
               },
@@ -4668,14 +4584,22 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 title: l10n.settingsAppearanceChatBodySplitSides,
                 value: bubbleSplit,
                 onChanged: (split) {
+                  setState(() => _editingSeparateFonts = split);
+                  if (split) return;
                   unawaited(
-                    themeController.saveThemeSettings(
-                      bubbleUserUseCustomFont: true,
-                      bubbleAiUseCustomFont: true,
-                      bubbleAiFontType: snapshot.bubbleUserFontType,
-                      bubbleAiSystemFontName: snapshot.bubbleUserSystemFontName,
-                      bubbleAiCustomFontPath: snapshot.bubbleUserCustomFontPath,
-                    ),
+                    themeController.saveAppearanceFields(<String, Object?>{
+                      'bubbleUserUseCustomFont': true,
+                      'bubbleAiUseCustomFont': true,
+                      if (userActive) ...{
+                        'bubbleAiFontType': snapshot.bubbleUserFontType,
+                        'bubbleAiSystemFontName': snapshot.bubbleUserSystemFontName,
+                        'bubbleAiCustomFontPath': snapshot.bubbleUserCustomFontPath,
+                      } else ...{
+                        'bubbleUserFontType': snapshot.bubbleAiFontType,
+                        'bubbleUserSystemFontName': snapshot.bubbleAiSystemFontName,
+                        'bubbleUserCustomFontPath': snapshot.bubbleAiCustomFontPath,
+                      },
+                    }),
                   );
                 },
               ),
@@ -4684,7 +4608,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 _buildBubbleFontControls(
                   context: context,
                   l10n: l10n,
-                  isZh: isZh,
+
                   saveUser: true,
                   saveAi: true,
                   fontType: snapshot.bubbleUserFontType,
@@ -4697,7 +4621,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 _buildBubbleFontControls(
                   context: context,
                   l10n: l10n,
-                  isZh: isZh,
+
                   saveUser: true,
                   saveAi: false,
                   fontType: snapshot.bubbleUserFontType,
@@ -4710,7 +4634,7 @@ class _FontSlotSectionState extends State<_FontSlotSection> {
                 _buildBubbleFontControls(
                   context: context,
                   l10n: l10n,
-                  isZh: isZh,
+
                   saveUser: false,
                   saveAi: true,
                   fontType: snapshot.bubbleAiFontType,
@@ -4867,9 +4791,7 @@ class _FontSpecimenCardState extends State<_FontSpecimenCard> {
                   height: 28,
                   child: Center(
                     child: AnimatedScale(
-                      scale: widget.selected
-                          ? 1.06
-                          : (_hovered ? 1.03 : 1.0),
+                      scale: widget.selected ? 1.06 : (_hovered ? 1.03 : 1.0),
                       duration: const Duration(milliseconds: 170),
                       curve: Curves.easeOutBack,
                       child: widget.bubbleFrame
@@ -5021,10 +4943,7 @@ class _SatinFontAssetTileState extends State<_SatinFontAssetTile> {
                 decoration: BoxDecoration(
                   color: satin.secondaryFill,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: satin.secondaryBorder,
-                    width: 0.8,
-                  ),
+                  border: Border.all(color: satin.secondaryBorder, width: 0.8),
                 ),
                 child: Icon(widget.icon, size: 15, color: scheme.primary),
               ),
@@ -5120,71 +5039,59 @@ String _fileNameOrNoneLabel(
   return normalized.substring(normalized.lastIndexOf('/') + 1);
 }
 
+/// Uses the active scheme when saved seeds belong to a disabled palette.
+({Color primary, Color secondary}) _editableThemeColors(
+  BuildContext context,
+  ThemePreferenceSnapshot snapshot,
+) {
+  final scheme = Theme.of(context).colorScheme;
+  final useSeeds = snapshot.useCustomColors && snapshot.themePaletteJson == null;
+  return (
+    primary: useSeeds && snapshot.customPrimaryColor != null
+        ? Color(snapshot.customPrimaryColor!)
+        : scheme.primary,
+    secondary: useSeeds && snapshot.customSecondaryColor != null
+        ? Color(snapshot.customSecondaryColor!)
+        : scheme.secondary,
+  );
+}
+
 class _ThemeColorPresetSelector extends StatelessWidget {
   const _ThemeColorPresetSelector({
     required this.selectedId,
-    required this.snapshot,
+    required this.customColors,
     required this.onChanged,
     required this.onCustomTap,
   });
 
   final String selectedId;
-  final ThemePreferenceSnapshot snapshot;
+  final ({Color primary, Color secondary}) customColors;
   final ValueChanged<ThemeColorPreset> onChanged;
   final VoidCallback onCustomTap;
 
   /// Shows coordinated M3 preset pairs in a tidy 3-column grid.
   @override
   Widget build(BuildContext context) {
-    final presets = <ThemeColorPreset>[
-      ...themeColorPresets,
-      ThemeColorPreset(
-        id: 'custom',
-        primaryColor: snapshot.customPrimaryColor,
-        secondaryColor: snapshot.customSecondaryColor,
-        useCustomColors: true,
-      ),
-    ];
     return _SwatchGrid(
       children: <Widget>[
-        for (final preset in presets)
+        for (final preset in themeColorPresets)
           _ColorPresetTile(
             selected: selectedId == preset.id,
             label: Text(_themeColorPresetLabel(context, preset.id)),
-            primaryColor: _themePresetPrimaryColor(context, preset),
-            secondaryColor: _themePresetSecondaryColor(context, preset),
-            onTap: preset.id == 'custom'
-                ? onCustomTap
-                : () => onChanged(preset),
+            primaryColor: _themePresetScheme(context, preset).primary,
+            secondaryColor: _themePresetScheme(context, preset).secondary,
+            onTap: () => onChanged(preset),
           ),
+        _ColorPresetTile(
+          selected: selectedId == 'custom',
+          label: Text(context.l10n.settingsAppearanceColorCustom),
+          primaryColor: customColors.primary,
+          secondaryColor: customColors.secondary,
+          onTap: onCustomTap,
+        ),
       ],
     );
   }
-}
-
-/// Previews the generated primary role instead of the preset's raw seed.
-Color _themePresetPrimaryColor(BuildContext context, ThemeColorPreset preset) {
-  if (preset.id != 'custom') {
-    return _themePresetScheme(context, preset).primary;
-  }
-  final colorScheme = Theme.of(context).colorScheme;
-  return preset.primaryColor == null
-      ? colorScheme.primary
-      : Color(preset.primaryColor!);
-}
-
-/// Previews the coordinated secondary role rather than the legacy accent value.
-Color _themePresetSecondaryColor(
-  BuildContext context,
-  ThemeColorPreset preset,
-) {
-  if (preset.id != 'custom') {
-    return _themePresetScheme(context, preset).secondary;
-  }
-  final colorScheme = Theme.of(context).colorScheme;
-  return preset.secondaryColor == null
-      ? colorScheme.secondary
-      : Color(preset.secondaryColor!);
 }
 
 /// Resolves swatches through the same palette path as the application.
@@ -5281,9 +5188,7 @@ class _ColorPresetTileState extends State<_ColorPresetTile> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 AnimatedScale(
-                  scale: widget.selected
-                      ? 1.05
-                      : (_hovered ? 1.03 : 1.0),
+                  scale: widget.selected ? 1.05 : (_hovered ? 1.03 : 1.0),
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOutBack,
                   child: _SplitColorCircle(
@@ -5404,10 +5309,7 @@ class _SplitColorCircle extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colorScheme.primary,
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colorScheme.surface,
-                    width: 1.6,
-                  ),
+                  border: Border.all(color: colorScheme.surface, width: 1.6),
                 ),
                 child: Icon(
                   Icons.check_rounded,
@@ -5440,11 +5342,7 @@ class _OrbSpecularPainter extends CustomPainter {
     final seamPaint = Paint()
       ..color = seamColor
       ..strokeWidth = 0.85;
-    canvas.drawLine(
-      Offset(0, size.height),
-      Offset(size.width, 0),
-      seamPaint,
-    );
+    canvas.drawLine(Offset(0, size.height), Offset(size.width, 0), seamPaint);
   }
 
   @override
@@ -5453,7 +5351,7 @@ class _OrbSpecularPainter extends CustomPainter {
 }
 
 String _themeColorPresetLabel(BuildContext context, String id) {
-  final l10n = AppLocalizations.of(context)!;
+  final l10n = context.l10n;
   return switch (id) {
     'default' => l10n.settingsAppearanceColorDefault,
     'sky' => l10n.settingsAppearanceColorSky,
@@ -5480,7 +5378,7 @@ class _AvatarShapeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<_AvatarShapePreset>(
       compact: compact,
       value: value,
@@ -5514,13 +5412,6 @@ String _avatarShapeValue(_AvatarShapePreset value) {
   };
 }
 
-String _avatarShapeLabel(AppLocalizations l10n, String avatarShape) {
-  return switch (_avatarShapeFromSnapshot(avatarShape)) {
-    _AvatarShapePreset.circle => l10n.settingsAppearanceAvatarShapeCircle,
-    _AvatarShapePreset.square => l10n.settingsAppearanceAvatarShapeSquare,
-  };
-}
-
 class _MessageStyleSelector extends StatelessWidget {
   const _MessageStyleSelector({
     required this.value,
@@ -5536,7 +5427,7 @@ class _MessageStyleSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<String>(
       compact: compact,
       value: value,
@@ -5637,19 +5528,15 @@ class _InputStyleSelector extends StatelessWidget {
   const _InputStyleSelector({
     required this.value,
     required this.onChanged,
-    this.compact = false,
   });
 
   final String value;
   final ValueChanged<String> onChanged;
-  final bool compact;
-
   /// Builds the segmented control for input style choices.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<String>(
-      compact: compact,
       value: value,
       onChanged: onChanged,
       items: <({String value, IconData? icon, String label})>[
@@ -5747,8 +5634,8 @@ class _MessageColorPresetSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     final items = <Widget>[
       for (final preset in _messageColorPresetChoices)
         _MessageColorPresetPill(
@@ -5761,9 +5648,7 @@ class _MessageColorPresetSelector extends StatelessWidget {
         ),
       _MessageColorPresetPill(
         selected: value == _MessageColorPreset.custom,
-        label: isZh
-            ? '自定义'
-            : _messageColorPresetName(l10n, _MessageColorPreset.custom),
+        label: _messageColorPresetName(l10n, _MessageColorPreset.custom),
         tooltip: _messageColorPresetName(l10n, _MessageColorPreset.custom),
         primaryColor: customPrimaryColor ?? _customPresetPrimaryPreviewColor,
         secondaryColor:
@@ -5858,9 +5743,7 @@ class _MessageColorPresetPillState extends State<_MessageColorPresetPill> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     AnimatedScale(
-                      scale: widget.selected
-                          ? 1.06
-                          : (_hovered ? 1.04 : 1.0),
+                      scale: widget.selected ? 1.06 : (_hovered ? 1.04 : 1.0),
                       duration: const Duration(milliseconds: 160),
                       curve: Curves.easeOutBack,
                       child: SizedBox(
@@ -6003,11 +5886,11 @@ Future<void> _applyMessageColorPreset(
 
 class _InlineThemeColorDrawer extends StatelessWidget {
   const _InlineThemeColorDrawer({
-    required this.snapshot,
+    required this.colors,
     required this.themeController,
   });
 
-  final ThemePreferenceSnapshot snapshot;
+  final ({Color primary, Color secondary}) colors;
   final OperitThemeController themeController;
 
   Future<void> _pickPrimary(
@@ -6021,7 +5904,7 @@ class _InlineThemeColorDrawer extends StatelessWidget {
       title: l10n.settingsAppearancePrimaryColor,
       initialColor: primaryColor,
     );
-    if (picked == null) return;
+    if (picked == null || picked.toARGB32() == primaryColor.toARGB32()) return;
     await themeController.saveThemeSettings(
       useCustomColors: true,
       customPrimaryColor: picked.toARGB32(),
@@ -6040,7 +5923,7 @@ class _InlineThemeColorDrawer extends StatelessWidget {
       title: l10n.settingsAppearanceSecondaryColor,
       initialColor: secondaryColor,
     );
-    if (picked == null) return;
+    if (picked == null || picked.toARGB32() == secondaryColor.toARGB32()) return;
     await themeController.saveThemeSettings(
       useCustomColors: true,
       customPrimaryColor: primaryColor.toARGB32(),
@@ -6050,14 +5933,9 @@ class _InlineThemeColorDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final primaryColor = Color(
-      snapshot.customPrimaryColor ?? scheme.primary.toARGB32(),
-    );
-    final secondaryColor = Color(
-      snapshot.customSecondaryColor ?? scheme.secondary.toARGB32(),
-    );
+    final l10n = context.l10n;
+    final primaryColor = colors.primary;
+    final secondaryColor = colors.secondary;
     final primaryTile = _CompactColorChipCard(
       label: l10n.settingsAppearancePrimaryColor,
       color: primaryColor,
@@ -6219,7 +6097,7 @@ class _InlineMessageColorDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final cursorUserColor = Color(
       snapshot.cursorUserBubbleColor ?? scheme.primaryContainer.toARGB32(),
@@ -6563,8 +6441,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final satin = ThemeSatinPalette.of(theme);
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     final color = _hsv.toColor();
     final isHex = _mode == _ColorPickerMode.hex;
     final isHsv = _mode == _ColorPickerMode.hsv;
@@ -6738,9 +6616,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(9),
                             borderSide: BorderSide(
-                              color: fieldValid
-                                  ? scheme.primary
-                                  : scheme.error,
+                              color: fieldValid ? scheme.primary : scheme.error,
                               width: 1.2,
                             ),
                           ),
@@ -6804,7 +6680,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Tooltip(
-                    message: isZh ? '还原初始颜色' : 'Reset to initial',
+                    message: context.l10n.uiAppearanceSettingsPanelMessage5,
                     child: InkWell(
                       onTap: isChanged
                           ? () => setState(() {
@@ -6894,8 +6770,10 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                             ),
                             child: Text(
                               isDarkColor
-                                  ? (isZh ? '暗面' : 'Dark')
-                                  : (isZh ? '亮面' : 'Light'),
+                                  ? context.l10n.uiAppearanceSettingsPanelChild6
+                                  : context
+                                        .l10n
+                                        .uiAppearanceSettingsPanelChild7,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontSize: 10,
                                 fontWeight: OperitFontWeight.medium,
@@ -7049,7 +6927,9 @@ class _PickerModeTab extends StatelessWidget {
           label,
           style: theme.textTheme.labelSmall?.copyWith(
             fontSize: 11,
-            fontWeight: selected ? OperitFontWeight.bold : OperitFontWeight.medium,
+            fontWeight: selected
+                ? OperitFontWeight.bold
+                : OperitFontWeight.medium,
             color: selected ? satin.primaryLabelColor : scheme.onSurfaceVariant,
           ),
         ),
@@ -7222,7 +7102,8 @@ class _HueSpectrumBarState extends State<_HueSpectrumBar> {
               setState(() => _dragging = true);
               _updateAt(details.localPosition.dx, width);
             },
-            onPanUpdate: (details) => _updateAt(details.localPosition.dx, width),
+            onPanUpdate: (details) =>
+                _updateAt(details.localPosition.dx, width),
             onPanEnd: (_) => setState(() => _dragging = false),
             onPanCancel: () => setState(() => _dragging = false),
             child: SizedBox(
@@ -7337,7 +7218,8 @@ class _ColorChannelScrubBarState extends State<_ColorChannelScrubBar> {
               setState(() => _dragging = true);
               _updateAt(details.localPosition.dx, width);
             },
-            onPanUpdate: (details) => _updateAt(details.localPosition.dx, width),
+            onPanUpdate: (details) =>
+                _updateAt(details.localPosition.dx, width),
             onPanEnd: (_) => setState(() => _dragging = false),
             onPanCancel: () => setState(() => _dragging = false),
             child: Container(
@@ -7368,10 +7250,7 @@ class _ColorChannelScrubBarState extends State<_ColorChannelScrubBar> {
                         gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          colors: <Color>[
-                            Color(0x52000000),
-                            Color(0x0A000000),
-                          ],
+                          colors: <Color>[Color(0x52000000), Color(0x0A000000)],
                         ),
                       ),
                     ),
@@ -7570,8 +7449,8 @@ class _MessageSurfaceSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = context.l10n;
+
     return SatinSegmentedControl<_SurfacePreset>(
       value: value,
       onChanged: onChanged,
@@ -7584,12 +7463,12 @@ class _MessageSurfaceSelector extends StatelessWidget {
         (
           value: _SurfacePreset.allFrosted,
           icon: null,
-          label: isZh ? '全磨砂' : l10n.settingsAppearanceSurfaceFrosted,
+          label: context.l10n.uiAppearanceSettingsPanelLabel16,
         ),
         (
           value: _SurfacePreset.custom,
           icon: null,
-          label: isZh ? '分区域微调' : l10n.settingsAppearanceMessageSurfaceCustom,
+          label: context.l10n.uiAppearanceSettingsPanelLabel17,
         ),
       ],
     );
@@ -7625,10 +7504,10 @@ class _InlineSurfaceRegionMatrix extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     return _InlineInspectorDrawer(
       children: <Widget>[
         for (var i = 0; i < ThemeSurfaceRegion.values.length; i++) ...[
@@ -7660,27 +7539,30 @@ class _InlineSurfaceRegionMatrix extends StatelessWidget {
                   ),
                   onChanged: (style) =>
                       onRegionChanged(ThemeSurfaceRegion.values[i], style),
-                  items: <({
-                    ThemeSurfaceStyle value,
-                    IconData? icon,
-                    String label,
-                  })>[
-                    (
-                      value: ThemeSurfaceStyle.normal,
-                      icon: null,
-                      label: l10n.settingsAppearanceMessageSurfaceNormal,
-                    ),
-                    (
-                      value: ThemeSurfaceStyle.liquidGlass,
-                      icon: null,
-                      label: isZh ? '液态' : 'Glass',
-                    ),
-                    (
-                      value: ThemeSurfaceStyle.frosted,
-                      icon: null,
-                      label: l10n.settingsAppearanceSurfaceFrosted,
-                    ),
-                  ],
+                  items:
+                      <
+                        ({
+                          ThemeSurfaceStyle value,
+                          IconData? icon,
+                          String label,
+                        })
+                      >[
+                        (
+                          value: ThemeSurfaceStyle.normal,
+                          icon: null,
+                          label: l10n.settingsAppearanceMessageSurfaceNormal,
+                        ),
+                        (
+                          value: ThemeSurfaceStyle.liquidGlass,
+                          icon: null,
+                          label: context.l10n.uiAppearanceSettingsPanelLabel18,
+                        ),
+                        (
+                          value: ThemeSurfaceStyle.frosted,
+                          icon: null,
+                          label: l10n.settingsAppearanceSurfaceFrosted,
+                        ),
+                      ],
                 ),
               ),
             ],
@@ -7704,7 +7586,7 @@ class _BubbleImageRenderModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<String>(
       compact: compact,
       value: _bubbleImageRenderModeValue(value),
@@ -7732,27 +7614,17 @@ String _bubbleImageRenderModeValue(String value) {
       : UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_TILED_NINE_SLICE;
 }
 
-String _bubbleImageRenderModeLabel(AppLocalizations l10n, String value) {
-  return _bubbleImageRenderModeValue(value) ==
-          UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH
-      ? l10n.settingsAppearanceBubbleImageNinePatch
-      : l10n.settingsAppearanceBubbleImageTiledNineSlice;
-}
-
 enum _FontFamilyPreset { defaultFont, serif, monospace }
 
 class _FontFamilySelector extends StatelessWidget {
-  const _FontFamilySelector({
-    required this.value,
-    required this.onChanged,
-  });
+  const _FontFamilySelector({required this.value, required this.onChanged});
 
   final _FontFamilyPreset value;
   final ValueChanged<_FontFamilyPreset> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<_FontFamilyPreset>(
       value: value,
       onChanged: onChanged,
@@ -7833,7 +7705,7 @@ class _MessageDensitySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<_MessageDensity>(
       compact: compact,
       value: value,
@@ -7941,8 +7813,9 @@ class _SatinToggleChipState extends State<_SatinToggleChip> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7.5),
             child: Row(
-              mainAxisSize:
-                  widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisSize: widget.fullWidth
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
               children: <Widget>[
                 AnimatedScale(
                   scale: widget.value ? 1.06 : 1.0,
@@ -8079,10 +7952,7 @@ class _MiniStatusNodePainter extends CustomPainter {
 }
 
 class _SatinToggleGrid extends StatelessWidget {
-  const _SatinToggleGrid({
-    required this.children,
-    this.maxColumns = 3,
-  });
+  const _SatinToggleGrid({required this.children, this.maxColumns = 3});
 
   final List<Widget> children;
   final int maxColumns;
@@ -8114,7 +7984,6 @@ class _SatinToggleGrid extends StatelessWidget {
 
 class _BubbleImageSatinCard extends StatelessWidget {
   const _BubbleImageSatinCard({
-    required this.isZh,
     required this.icon,
     required this.title,
     required this.active,
@@ -8130,7 +7999,6 @@ class _BubbleImageSatinCard extends StatelessWidget {
     required this.onRenderModeChanged,
   });
 
-  final bool isZh;
   final IconData icon;
   final String title;
   final bool active;
@@ -8265,14 +8133,15 @@ class _BubbleImageSatinCard extends StatelessWidget {
                         children: <Widget>[
                           _MediaDockChip(
                             icon: Icons.tune_outlined,
-                            label: isZh ? '调整' : adjustLabel,
+                            label: adjustLabel,
                             emphasized: true,
                             onTap: onAdjust,
                           ),
                           const SizedBox(width: 5),
                           _MediaDockChip(
                             icon: Icons.image_outlined,
-                            label: isZh ? '换图' : 'Replace',
+                            label:
+                                context.l10n.uiAppearanceSettingsPanelLabel19,
                             onTap: onPick,
                           ),
                           const SizedBox(width: 2),
@@ -8307,10 +8176,7 @@ class _BubbleImageSatinCard extends StatelessWidget {
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         border: Border(
-                          top: BorderSide(
-                            color: satin.trackBorder,
-                            width: 0.8,
-                          ),
+                          top: BorderSide(color: satin.trackBorder, width: 0.8),
                         ),
                       ),
                       child: _BubbleImageRenderModeSelector(
@@ -8338,14 +8204,6 @@ _MessageDensity _densityFromSnapshot(ThemePreferenceSnapshot snapshot) {
   return average <= 10 ? _MessageDensity.compact : _MessageDensity.comfortable;
 }
 
-String _messageStyleLabel(AppLocalizations l10n, String value) {
-  return switch (value) {
-    UserPreferencesManager.CHAT_STYLE_BUBBLE =>
-      l10n.settingsAppearanceMessageStyleCard,
-    _ => l10n.settingsAppearanceMessageStyleClean,
-  };
-}
-
 class _ThemeModeSelector extends StatelessWidget {
   const _ThemeModeSelector({required this.value, required this.onChanged});
 
@@ -8354,7 +8212,7 @@ class _ThemeModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     return SatinSegmentedControl<ThemeMode>(
       value: value,
       onChanged: onChanged,
@@ -8410,14 +8268,9 @@ class _InlineInspectorDrawer extends StatelessWidget {
 }
 
 class _AppearanceFieldBlock extends StatelessWidget {
-  const _AppearanceFieldBlock({
-    required this.label,
-    this.badge,
-    required this.child,
-  });
+  const _AppearanceFieldBlock({required this.label, required this.child});
 
   final String label;
-  final String? badge;
   final Widget child;
 
   @override
@@ -8428,20 +8281,12 @@ class _AppearanceFieldBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                label,
-                style: textTheme.bodyMedium?.copyWith(
-                  fontWeight: OperitFontWeight.medium,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-            ),
-            if (badge != null && badge!.isNotEmpty)
-              SettingsInfoBadge(label: badge!),
-          ],
+        Text(
+          label,
+          style: textTheme.bodyMedium?.copyWith(
+            fontWeight: OperitFontWeight.medium,
+            color: colorScheme.onSurface,
+          ),
         ),
         const SizedBox(height: 6),
         child,
@@ -8452,7 +8297,6 @@ class _AppearanceFieldBlock extends StatelessWidget {
 
 class _BackgroundMediaSelector extends StatelessWidget {
   const _BackgroundMediaSelector({
-    required this.isZh,
     required this.hasMedia,
     required this.enabled,
     required this.isVideo,
@@ -8481,7 +8325,6 @@ class _BackgroundMediaSelector extends StatelessWidget {
     required this.onSaveBlur,
   });
 
-  final bool isZh;
   final bool hasMedia;
   final bool enabled;
   final bool isVideo;
@@ -8560,9 +8403,7 @@ class _BackgroundMediaSelector extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          isZh
-                              ? '画布舞台 · 支持静态图与动态视频'
-                              : 'Canvas Stage · Image or Looping Video',
+                          context.l10n.uiAppearanceSettingsPanelChildren4,
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: 11,
                             fontWeight: OperitFontWeight.medium,
@@ -8589,7 +8430,7 @@ class _BackgroundMediaSelector extends StatelessWidget {
                         height: 54,
                         icon: Icons.image_outlined,
                         label: chooseImageLabel,
-                        caption: isZh ? '裁剪适配' : 'Crop & fit',
+                        caption: context.l10n.uiAppearanceSettingsPanelCaption3,
                         onTap: onPickImage,
                       ),
                     ),
@@ -8613,10 +8454,10 @@ class _BackgroundMediaSelector extends StatelessWidget {
     }
 
     final statusBadgeText = !enabled
-        ? (isZh ? '已停用' : 'Off')
+        ? context.l10n.uiEnabledMcpServersDialogItemBuilder
         : isVideo
-        ? (isZh ? '视频' : 'Video')
-        : (isZh ? '图片' : 'Image');
+        ? context.l10n.settingsModelCapabilityVideo
+        : context.l10n.settingsModelCapabilityImage;
     final previewBlurSigma = enabled && blurRadius >= 0.5
         ? (blurRadius / 40.0) * 5.0
         : 0.0;
@@ -8624,7 +8465,7 @@ class _BackgroundMediaSelector extends StatelessWidget {
         ? 0.45 + ((opacity - 0.1) / 0.7).clamp(0.0, 1.0) * 0.55
         : 0.35;
     final blurValueText = blurRadius < 0.5
-        ? (isZh ? '关闭' : 'Off')
+        ? context.l10n.close
         : '${blurRadius.round()} px';
 
     return Container(
@@ -8649,22 +8490,18 @@ class _BackgroundMediaSelector extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     opacity: previewVisualOpacity,
                     child: !isVideo && mediaUri != null
-                        ? previewBlurSigma > 0
-                              ? ImageFiltered(
-                                  imageFilter: ui.ImageFilter.blur(
-                                    sigmaX: previewBlurSigma,
-                                    sigmaY: previewBlurSigma,
-                                    tileMode: TileMode.clamp,
-                                  ),
-                                  child: ThemeAssetImage(
-                                    storagePath: mediaUri!,
-                                    fit: BoxFit.cover,
-                                  ),
-                                )
-                              : ThemeAssetImage(
-                                  storagePath: mediaUri!,
-                                  fit: BoxFit.cover,
-                                )
+                        ? ImageFiltered(
+                            enabled: previewBlurSigma > 0,
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: previewBlurSigma,
+                              sigmaY: previewBlurSigma,
+                              tileMode: TileMode.clamp,
+                            ),
+                            child: ThemeAssetImage(
+                              storagePath: mediaUri!,
+                              fit: BoxFit.cover,
+                            ),
+                          )
                         : DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
@@ -8819,14 +8656,16 @@ class _BackgroundMediaSelector extends StatelessWidget {
                           children: <Widget>[
                             _MediaDockChip(
                               icon: Icons.movie_creation_outlined,
-                              label: isZh ? '换视频' : 'Video',
+                              label:
+                                  context.l10n.uiAppearanceSettingsPanelLabel20,
                               emphasized: true,
                               onTap: onPickVideo,
                             ),
                             const SizedBox(width: 6),
                             _MediaDockChip(
                               icon: Icons.image_outlined,
-                              label: isZh ? '换图' : 'Image',
+                              label:
+                                  context.l10n.uiAppearanceSettingsPanelLabel21,
                               onTap: onPickImage,
                             ),
                           ],
@@ -8861,18 +8700,19 @@ class _BackgroundMediaSelector extends StatelessWidget {
                         if (onRecropImage != null)
                           _MediaDockChip(
                             icon: Icons.crop_outlined,
-                            label: isZh ? '裁剪' : 'Crop',
+                            label:
+                                context.l10n.uiAppearanceSettingsPanelLabel22,
                             emphasized: true,
                             onTap: onRecropImage!,
                           ),
                         _MediaDockChip(
                           icon: Icons.image_outlined,
-                          label: isZh ? '换图' : 'Replace',
+                          label: context.l10n.uiAppearanceSettingsPanelLabel19,
                           onTap: onPickImage,
                         ),
                         _MediaDockChip(
                           icon: Icons.movie_creation_outlined,
-                          label: isZh ? '视频' : 'Video',
+                          label: context.l10n.settingsModelCapabilityVideo,
                           onTap: onPickVideo,
                         ),
                       ],
@@ -8888,10 +8728,7 @@ class _BackgroundMediaSelector extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: satin.trackFill,
                         border: Border(
-                          top: BorderSide(
-                            color: satin.trackBorder,
-                            width: 0.8,
-                          ),
+                          top: BorderSide(color: satin.trackBorder, width: 0.8),
                         ),
                       ),
                       child: Row(
@@ -9272,7 +9109,6 @@ class _MediaSwitchPill extends StatelessWidget {
 
 class _SidebarBackgroundEditor extends StatelessWidget {
   const _SidebarBackgroundEditor({
-    required this.isZh,
     required this.color,
     required this.hasCustomColor,
     required this.colorLabel,
@@ -9294,7 +9130,6 @@ class _SidebarBackgroundEditor extends StatelessWidget {
     required this.onSaveOpacity,
   });
 
-  final bool isZh;
   final Color color;
   final bool hasCustomColor;
   final String colorLabel;
@@ -9343,7 +9178,6 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: _SidebarColorPickTile(
-                      isZh: isZh,
                       label: colorLabel,
                       hex: hex,
                       color: color,
@@ -9358,7 +9192,7 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                     child: _BackgroundMediaPickTile(
                       icon: Icons.add_photo_alternate_outlined,
                       label: chooseImageLabel,
-                      caption: isZh ? '侧栏底图 · 2:5' : 'Sidebar · 2:5',
+                      caption: context.l10n.uiAppearanceSettingsPanelCaption4,
                       onTap: onPickImage,
                     ),
                   ),
@@ -9413,12 +9247,7 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                               ),
                             ),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                10,
-                                9,
-                                40,
-                                9,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(10, 9, 40, 9),
                               child: Row(
                                 children: <Widget>[
                                   _SidebarMiniPreviewFrame(
@@ -9470,19 +9299,20 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                                               const SizedBox(width: 5),
                                               Text(
                                                 enabled
-                                                    ? (isZh
-                                                          ? '已启用 · 侧栏底图'
-                                                          : 'Active · Sidebar')
-                                                    : (isZh
-                                                          ? '已停用'
-                                                          : 'Disabled'),
+                                                    ? context
+                                                          .l10n
+                                                          .uiAppearanceSettingsPanelChildren5
+                                                    : context
+                                                          .l10n
+                                                          .uiEnabledMcpServersDialogItemBuilder,
                                                 style: theme
                                                     .textTheme
                                                     .labelSmall
                                                     ?.copyWith(
                                                       fontSize: 10.5,
                                                       fontWeight:
-                                                          OperitFontWeight.medium,
+                                                          OperitFontWeight
+                                                              .medium,
                                                       color: enabled
                                                           ? satin
                                                                 .primaryLabelColor
@@ -9502,25 +9332,27 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                                 fontSize: 12.5,
-                                                fontWeight: OperitFontWeight.medium,
+                                                fontWeight:
+                                                    OperitFontWeight.medium,
                                                 color: scheme.onSurface,
                                               ),
                                         ),
                                         const SizedBox(height: 1),
                                         Text(
-                                          isZh
-                                              ? '底色 #$hex${hasCustomColor ? ' · 自定义' : ' · 默认'}'
-                                              : 'Tint #$hex${hasCustomColor ? ' · Custom' : ' · Default'}',
+                                          context.l10n
+                                              .uiAppearanceSettingsPanelChildren6(
+                                                (hex).toString(),
+                                                (hasCustomColor).toString(),
+                                              ),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
                                                 fontSize: 10.5,
                                                 color: scheme.onSurfaceVariant,
-                                                fontFeatures:
-                                                    const <FontFeature>[
-                                                      FontFeature.tabularFigures(),
-                                                    ],
+                                                fontFeatures: const <FontFeature>[
+                                                  FontFeature.tabularFigures(),
+                                                ],
                                               ),
                                         ),
                                       ],
@@ -9590,7 +9422,9 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                                 if (onRecropImage != null) ...<Widget>[
                                   _MediaDockChip(
                                     icon: Icons.crop_outlined,
-                                    label: isZh ? '裁剪' : 'Crop',
+                                    label: context
+                                        .l10n
+                                        .uiAppearanceSettingsPanelLabel22,
                                     emphasized: true,
                                     onTap: onRecropImage!,
                                   ),
@@ -9598,7 +9432,9 @@ class _SidebarBackgroundEditor extends StatelessWidget {
                                 ],
                                 _MediaDockChip(
                                   icon: Icons.image_outlined,
-                                  label: isZh ? '换图' : 'Replace',
+                                  label: context
+                                      .l10n
+                                      .uiAppearanceSettingsPanelLabel19,
                                   onTap: onPickImage,
                                 ),
                               ],
@@ -9655,7 +9491,6 @@ class _SidebarBackgroundEditor extends StatelessWidget {
 
 class _SidebarColorPickTile extends StatefulWidget {
   const _SidebarColorPickTile({
-    required this.isZh,
     required this.label,
     required this.hex,
     required this.color,
@@ -9665,7 +9500,6 @@ class _SidebarColorPickTile extends StatefulWidget {
     required this.onReset,
   });
 
-  final bool isZh;
   final String label;
   final String hex;
   final Color color;
@@ -9739,7 +9573,7 @@ class _SidebarColorPickTileState extends State<_SidebarColorPickTile> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '#${widget.hex}${widget.hasCustomColor ? (widget.isZh ? ' · 自定义' : ' · Custom') : (widget.isZh ? ' · 默认' : ' · Default')}',
+                          '#${widget.hex}${widget.hasCustomColor ? context.l10n.uiAppearanceSettingsPanelChildren7 : context.l10n.uiAppearanceSettingsPanelChildren8}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -9753,7 +9587,8 @@ class _SidebarColorPickTileState extends State<_SidebarColorPickTile> {
                       ],
                     ),
                   ),
-                  if (widget.hasCustomColor && widget.onReset != null) ...<Widget>[
+                  if (widget.hasCustomColor &&
+                      widget.onReset != null) ...<Widget>[
                     const SizedBox(width: 4),
                     Tooltip(
                       message: widget.resetTooltip,
@@ -9858,7 +9693,10 @@ class _SidebarMiniPreviewFrame extends StatelessWidget {
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 160),
                 opacity: enabled ? opacity : 0.20,
-                child: ThemeAssetImage(storagePath: imageUri!, fit: BoxFit.cover),
+                child: ThemeAssetImage(
+                  storagePath: imageUri!,
+                  fit: BoxFit.cover,
+                ),
               ),
             Padding(
               padding: EdgeInsets.all(width * 0.2),

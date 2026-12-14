@@ -179,8 +179,16 @@ fn main() {
         }
         let mut names = vec!["operit_local_llm"];
         if !shared {
-            if llama {
-                names.extend(["llama", "ggml", "ggml-cpu", "ggml-base"]);
+            if llama || mnn {
+                names.extend([
+                    "llama-common",
+                    "llama-common-base",
+                    "cpp-httplib",
+                    "llama",
+                    "ggml",
+                    "ggml-cpu",
+                    "ggml-base",
+                ]);
             }
             if mnn {
                 names.push("MNN");

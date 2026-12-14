@@ -1,3 +1,4 @@
+import 'package:operit2/l10n/AppLocalization.dart';
 // ignore_for_file: file_names
 
 import 'dart:async';
@@ -30,6 +31,8 @@ const String _kSvgShieldCheck =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>';
 const String _kSvgEye =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
+const String _kSvgBan =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>';
 const String _kSvgFilePen =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M13.378 15.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>';
 const String _kSvgZap =
@@ -631,11 +634,15 @@ class _AgentInputMenuPopupState extends State<AgentInputMenuPopup> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text('菜单加载失败：${snapshot.error}'),
+                    Text(
+                      context.l10n.uiAgentInputMenuPopupChildren(
+                        (snapshot.error).toString(),
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     TextButton(
                       onPressed: _reloadSettings,
-                      child: const Text('重试'),
+                      child: Text(context.l10n.retry),
                     ),
                   ],
                 ),
@@ -972,14 +979,14 @@ class _SegmentedTabBar extends StatelessWidget {
         if (index == 0) {
           return _SegmentedTabLabel(
             svg: _kSvgSliders,
-            label: '控制',
+            label: context.l10n.uiAgentInputMenuPopupLabel,
             color: color,
             textTheme: textTheme,
           );
         }
         return _SegmentedTabLabel(
           svg: _kSvgBlocks,
-          label: '插件',
+          label: context.l10n.settingsToolsPlugins,
           color: color,
           textTheme: textTheme,
           trailing: _pluginBadge(
@@ -1108,7 +1115,7 @@ class _ControlsTabPane extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    '工具',
+                    context.l10n.toolApprovalToolLabel,
                     style: textTheme.labelSmall?.copyWith(
                       fontSize: 11,
                       color: colorScheme.onSurfaceVariant,
@@ -1165,7 +1172,7 @@ class _ControlsTabPane extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 1),
           child: Text(
-            '行为',
+            context.l10n.uiAgentInputMenuPopupChild,
             style: textTheme.labelSmall?.copyWith(
               fontSize: 11,
               color: colorScheme.onSurfaceVariant,
@@ -1218,7 +1225,7 @@ class _ControlsTabPane extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Text(
-                            '流式输出',
+                            context.l10n.settingsChatStreamOutput,
                             style: textTheme.bodySmall?.copyWith(
                               fontSize: 11.5,
                               color: colorScheme.onSurface,
@@ -1232,7 +1239,9 @@ class _ControlsTabPane extends StatelessWidget {
                               key: ValueKey<bool>(isStreaming),
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                isStreaming ? '逐字实时输出响应' : '生成完成后整段显示',
+                                isStreaming
+                                    ? context.l10n.uiAgentInputMenuPopupChild2
+                                    : context.l10n.uiAgentInputMenuPopupChild3,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.labelSmall?.copyWith(
@@ -1382,7 +1391,7 @@ class _PluginsTabPane extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '暂无可用插件开关',
+                    context.l10n.uiAgentInputMenuPopupChildren2,
                     style: textTheme.bodySmall?.copyWith(
                       fontSize: 11.5,
                       color: colorScheme.onSurfaceVariant,
@@ -1391,7 +1400,7 @@ class _PluginsTabPane extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '启用快捷插件或绑定角色卡后将显示在此处',
+                    context.l10n.uiAgentInputMenuPopupChildren3,
                     textAlign: TextAlign.center,
                     style: textTheme.labelSmall?.copyWith(
                       fontSize: 10,
@@ -1808,7 +1817,13 @@ class _ChatSessionSummarySectionState
       ToolPkgCatalogChangeBus.notifyCatalogChanged();
     } catch (error) {
       if (ownsCurrentContext() && messenger.mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('插件操作失败：$error')));
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.l10n.uiChatInputMenuHostContent((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       ChatSelectionTransition.requests.removeListener(onSelectionTransition);
@@ -1994,14 +2009,17 @@ class _ChatSessionSummarySectionState
     required ContextBudgetSnapshot? budget,
   }) {
     if (budget == null) {
-      return '加载中...';
+      return context.l10n.uiAgentChatInputSectionMessage;
     }
     final primary =
         '${_formatTokenCount(currentWindowSize)} / ${_formatTokenCount(budget.effectiveLimit)}';
     if (!budget.hasCompressionSupplement) {
       return primary;
     }
-    return '$primary (最大 ${_formatTokenCount(budget.rawMaxTokens)})';
+    return context.l10n.uiAgentInputMenuPopupContextWindowLabel(
+      (primary).toString(),
+      (_formatTokenCount(budget.rawMaxTokens)).toString(),
+    );
   }
 
   /// Formats token counts with compact thousands separators.
@@ -2074,6 +2092,7 @@ class _AgentInputMenuData {
 
   _ToolPermissionMode get toolPermissionMode {
     return switch (permissionMode) {
+      core_proxy.AiPermissionMode.disabled => _ToolPermissionMode.disabled,
       core_proxy.AiPermissionMode.readOnly => _ToolPermissionMode.readOnly,
       core_proxy.AiPermissionMode.workspaceWrite =>
         _ToolPermissionMode.workspaceWrite,
@@ -2083,24 +2102,29 @@ class _AgentInputMenuData {
 }
 
 enum _ToolPermissionMode {
-  readOnly('只读', '仅查看文件与检索', _kSvgEye, core_proxy.AiPermissionMode.readOnly),
-  workspaceWrite(
-    '读写',
-    '仅限当前工作区读写',
-    _kSvgFilePen,
-    core_proxy.AiPermissionMode.workspaceWrite,
-  ),
-  full('完整', '开放全部工具与终端', _kSvgZap, core_proxy.AiPermissionMode.full);
+  disabled(_kSvgBan, core_proxy.AiPermissionMode.disabled),
+  readOnly(_kSvgEye, core_proxy.AiPermissionMode.readOnly),
+  workspaceWrite(_kSvgFilePen, core_proxy.AiPermissionMode.workspaceWrite),
+  full(_kSvgZap, core_proxy.AiPermissionMode.full);
 
-  const _ToolPermissionMode(
-    this.label,
-    this.hint,
-    this.svgIcon,
-    this.permissionMode,
-  );
+  const _ToolPermissionMode(this.svgIcon, this.permissionMode);
 
-  final String label;
-  final String hint;
+  /// Resolves permission copy independently of the stable permission value.
+  String get label => switch (this) {
+    disabled => AppLocalizationContext.current.settingsToolsDisabledCompact,
+    readOnly => AppLocalizationContext.current.settingsToolsReadOnlyCompact,
+    workspaceWrite =>
+      AppLocalizationContext.current.settingsToolsReadWriteCompact,
+    full => AppLocalizationContext.current.settingsToolsFullAccessCompact,
+  };
+
+  /// Explains the selected permission scope in the current application language.
+  String get hint => switch (this) {
+    disabled => AppLocalizationContext.current.settingsToolsDisabledDescription,
+    readOnly => AppLocalizationContext.current.uiAgentInputMenuPopupHint,
+    workspaceWrite => AppLocalizationContext.current.uiAgentInputMenuPopupHint2,
+    full => AppLocalizationContext.current.uiAgentInputMenuPopupHint3,
+  };
   final String svgIcon;
   final core_proxy.AiPermissionMode permissionMode;
 }
@@ -2206,29 +2230,39 @@ class _PermissionModeSelectorState extends State<_PermissionModeSelector>
           colorScheme.primary,
           activeProgress,
         )!;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, child) {
-                final scale = isSelected
-                    ? _iconPulseSequence.evaluate(_pulseController)
-                    : 1.0;
-                return Transform.scale(scale: scale, child: child);
-              },
-              child: _MenuSvgIcon(mode.svgIcon, size: 12, color: color),
-            ),
-            const SizedBox(width: 3.5),
-            Text(
-              mode.label,
-              style: textTheme.bodySmall!.copyWith(
-                fontSize: 11.5,
-                color: color,
-                fontWeight: OperitFontWeight.bold,
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  final scale = isSelected
+                      ? _iconPulseSequence.evaluate(_pulseController)
+                      : 1.0;
+                  return Transform.scale(scale: scale, child: child);
+                },
+                child: _MenuSvgIcon(mode.svgIcon, size: 12, color: color),
               ),
-            ),
-          ],
+              const SizedBox(width: 3),
+              Flexible(
+                fit: FlexFit.loose,
+                child: Text(
+                  mode.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.start,
+                  style: textTheme.bodySmall!.copyWith(
+                    fontSize: 11.5,
+                    color: color,
+                    fontWeight: OperitFontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

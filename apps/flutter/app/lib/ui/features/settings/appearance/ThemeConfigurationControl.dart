@@ -4,13 +4,14 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:operit_ui/operit_ui.dart' show OperitFontWeight, PreparedThemeVisual;
+import 'package:operit_ui/operit_ui.dart'
+    show OperitFontWeight, PreparedThemeVisual;
 
 import '../../../../core/bridge/ProxyCoreRuntimeBridge.dart';
 import '../../../../core/proxy/generated/CoreProxyClients.g.dart';
 import '../../../../core/proxy/generated/CoreProxyModels.g.dart' as core;
 import '../../../../data/preferences/UserPreferencesManager.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import 'package:operit2/l10n/AppLocalization.dart';
 import '../../../common/components/OperitDialog.dart';
 import '../../../main/navigation/AppNavigationModels.dart';
 import '../../../main/navigation/ToolPkgCatalogChangeBus.dart';
@@ -112,9 +113,7 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
     } catch (error) {
       if (mounted && revision == _templateLoadRevision) {
         setState(() {
-          _error = AppLocalizations.of(
-            context,
-          )!.settingsAppearanceThemeConfigFailed('$error');
+          _error = context.l10n.settingsAppearanceThemeConfigFailed('$error');
         });
       }
     }
@@ -139,8 +138,8 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
   /// Displays the active hero stage, saved poster gallery, and plugin theme shelf.
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
+    final l10n = context.l10n;
+
     return StreamBuilder<core.ThemeConfigState>(
       stream: _catalog,
       builder: (context, snapshot) {
@@ -177,168 +176,183 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  if (activeConfig != null && activeSnapshot != null) ...[
-                    ThemeActiveHeroStage(
-                      key: ValueKey('theme-card:${activeConfig.id}'),
-                      config: activeConfig,
-                      snapshot: activeSnapshot,
-                      assets: _assets,
-                      busy: _busy,
-                      onModeChanged: (mode) {
-                        if (!_busy && mode != activeSnapshot.themeMode) {
-                          _run(() async {
-                            await _manager.patchAppearance(
-                              initialSnapshot: activeSnapshot.toJson(),
-                              values: {'theme_mode': mode.name},
-                              removeKeys: const [],
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.crossAxisExtent;
+                  final columns = width >= 780
+                      ? 3
+                      : width >= 440
+                      ? 2
+                      : 1;
+                  const spacing = 12.0;
+                  final cardWidth = (width - spacing * (columns - 1)) / columns;
+                  final createMinHeight = columns == 1
+                      ? 112.0
+                      : (cardWidth * 10 / 16) + 58;
+
+                  final rowCount = (otherConfigs.length + columns) ~/ columns;
+                  return SliverList(
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      if (index == 0) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (activeConfig != null &&
+                                activeSnapshot != null) ...[
+                              ThemeActiveHeroStage(
+                                key: ValueKey('theme-card:${activeConfig.id}'),
+                                config: activeConfig,
+                                snapshot: activeSnapshot,
+                                assets: _assets,
+                                busy: _busy,
+                                onModeChanged: (mode) {
+                                  if (!_busy &&
+                                      mode != activeSnapshot.themeMode) {
+                                    _run(() async {
+                                      await _manager.patchAppearance(
+                                        initialSnapshot: activeSnapshot
+                                            .toJson(),
+                                        values: {'theme_mode': mode.name},
+                                        removeKeys: const [],
+                                      );
+                                      await widget.onAppearanceChanged?.call();
+                                    });
+                                  }
+                                },
+                                onEdit: () => _edit(activeConfig, active: true),
+                                onPreview: () =>
+                                    _preview(activeConfig, isActive: true),
+                                onRename: () => _rename(activeConfig),
+                                onDuplicate: () => _create(
+                                  initialSource: 'config:${activeConfig.id}',
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                            ],
+                            if (_busy) ...[
+                              const LinearProgressIndicator(),
+                              const SizedBox(height: 16),
+                            ],
+                            if (_error != null) ...[
+                              Text(
+                                _error!,
+                                style: TextStyle(color: scheme.error),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l10n.settingsAppearanceThemeLibrary,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontWeight: OperitFontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${state.configs.length}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontWeight: OperitFontWeight.medium,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        );
+                      }
+                      if (index == rowCount + 1) {
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 26),
+                          child: ThemePluginShelfSection(
+                            templates: _templates,
+                            thumbnails: _templateThumbnails,
+                            busy: _busy,
+                            onImportToolPkg: _importToolPkg,
+                            onOpenMarket: _openMarket,
+                            onOpenStudio: () =>
+                                unawaited(openWebThemeStudio(context)),
+                            onApplyTemplate: _applyTemplate,
+                            onPreviewTemplate: _previewTemplate,
+                          ),
+                        );
+                      }
+                      final row = index - 1;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: spacing),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: spacing,
+                          children: List.generate(columns, (column) {
+                            final index = row * columns + column;
+                            if (index > otherConfigs.length) {
+                              return const Spacer();
+                            }
+                            final config = index < otherConfigs.length
+                                ? otherConfigs[index]
+                                : null;
+                            return Expanded(
+                              child: config == null
+                                  ? ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: createMinHeight,
+                                      ),
+                                      child: ThemeCreateCanvasCard(
+                                        key: const ValueKey(
+                                          'theme-config-create',
+                                        ),
+                                        title: l10n.settingsAppearanceThemeNew,
+                                        subtitle: l10n
+                                            .uiThemeConfigurationControlSubtitle,
+                                        busy: _busy,
+                                        onTap: _create,
+                                      ),
+                                    )
+                                  : ThemeGalleryPosterCard(
+                                      key: ValueKey('theme-card:${config.id}'),
+                                      config: config,
+                                      assets: _assets,
+                                      busy: _busy,
+                                      onApply: () => _run(() async {
+                                        await _manager.apply(id: config.id);
+                                      }),
+                                      onEdit: () =>
+                                          _edit(config, active: false),
+                                      onPreview: () =>
+                                          _preview(config, isActive: false),
+                                      onRename: () => _rename(config),
+                                      onDuplicate: () => _create(
+                                        initialSource: 'config:${config.id}',
+                                      ),
+                                      onDelete: () => _delete(config),
+                                    ),
                             );
-                            await widget.onAppearanceChanged?.call();
-                          });
-                        }
-                      },
-                      onEdit: () => _edit(activeConfig, active: true),
-                      onPreview: () => _preview(activeConfig, isActive: true),
-                      onRename: () => _rename(activeConfig),
-                      onDuplicate: () =>
-                          _create(initialSource: 'config:${activeConfig.id}'),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                  if (_busy) ...[
-                    const LinearProgressIndicator(),
-                    const SizedBox(height: 16),
-                  ],
-                  if (_error != null) ...[
-                    Text(_error!, style: TextStyle(color: scheme.error)),
-                    const SizedBox(height: 16),
-                  ],
-                  _buildGallerySection(
-                    context: context,
-                    l10n: l10n,
-                    isEnglish: isEnglish,
-                    totalCount: state.configs.length,
-                    otherConfigs: otherConfigs,
-                  ),
-                  const SizedBox(height: 26),
-                  ThemePluginShelfSection(
-                    templates: _templates,
-                    thumbnails: _templateThumbnails,
-                    busy: _busy,
-                    onImportToolPkg: _importToolPkg,
-                    onOpenMarket: _openMarket,
-                    onOpenStudio: () => unawaited(openWebThemeStudio(context)),
-                    onApplyTemplate: _applyTemplate,
-                    onPreviewTemplate: _previewTemplate,
-                  ),
-                ]),
+                          }),
+                        ),
+                      );
+                    }, childCount: rowCount + 2),
+                  );
+                },
               ),
             ),
           ],
         );
       },
-    );
-  }
-
-  Widget _buildGallerySection({
-    required BuildContext context,
-    required AppLocalizations l10n,
-    required bool isEnglish,
-    required int totalCount,
-    required List<core.CoreDataPreferencesThemeConfigManagerThemeConfig>
-    otherConfigs,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.settingsAppearanceThemeLibrary,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: OperitFontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '$totalCount',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: OperitFontWeight.medium,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final columns = width >= 780
-                ? 3
-                : width >= 440
-                ? 2
-                : 1;
-            const spacing = 12.0;
-            final cardWidth = (width - spacing * (columns - 1)) / columns;
-            final createMinHeight = columns == 1
-                ? 112.0
-                : (cardWidth * 10 / 16) + 58;
-            return Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (final config in otherConfigs)
-                  SizedBox(
-                    width: cardWidth,
-                    child: ThemeGalleryPosterCard(
-                      key: ValueKey('theme-card:${config.id}'),
-                      config: config,
-                      assets: _assets,
-                      busy: _busy,
-                      onApply: () => _run(() async {
-                        await _manager.apply(id: config.id);
-                      }),
-                      onEdit: () => _edit(config, active: false),
-                      onPreview: () => _preview(config, isActive: false),
-                      onRename: () => _rename(config),
-                      onDuplicate: () =>
-                          _create(initialSource: 'config:${config.id}'),
-                      onDelete: () => _delete(config),
-                    ),
-                  ),
-                SizedBox(
-                  width: cardWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: createMinHeight),
-                    child: ThemeCreateCanvasCard(
-                      key: const ValueKey('theme-config-create'),
-                      title: l10n.settingsAppearanceThemeNew,
-                      subtitle: isEnglish
-                          ? 'From defaults, current, or plugin packs'
-                          : '从默认、当前或插件模板衍生',
-                      busy: _busy,
-                      onTap: _create,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ],
     );
   }
 
@@ -353,9 +367,9 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error = AppLocalizations.of(
-            context,
-          )!.settingsAppearanceThemeConfigFailed('$error'),
+          () => _error = context.l10n.settingsAppearanceThemeConfigFailed(
+            '$error',
+          ),
         );
       }
     } finally {
@@ -401,7 +415,7 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
   Future<void> _delete(
     core.CoreDataPreferencesThemeConfigManagerThemeConfig config,
   ) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => OperitDialogScaffold(
@@ -489,9 +503,9 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
     core.CoreDataPreferencesThemeConfigManagerThemeConfig config,
   ) async {
     final name = await _readName(
-      AppLocalizations.of(context)!.settingsAppearanceThemeConfigRename,
+      context.l10n.settingsAppearanceThemeConfigRename,
       config.name,
-      AppLocalizations.of(context)!.save,
+      context.l10n.save,
     );
     if (name == null || !mounted) return;
     await _run(() async {
@@ -556,7 +570,7 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
     final title = template.templateName.isNotEmpty
         ? template.templateName
         : template.label;
-    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
+
     final applied = await ThemeLivePreviewDialog.show(
       context,
       title: title,
@@ -565,7 +579,7 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
       ),
       visual: prepared,
       assets: _assets,
-      applyLabel: isEnglish ? 'Create & Use' : '创建并启用',
+      applyLabel: context.l10n.uiThemeConfigurationControlApplyLabel,
     );
     prepared.dispose();
     if (applied == true && mounted) {
@@ -579,7 +593,7 @@ class _ThemeConfigurationControlState extends State<ThemeConfigurationControl> {
     String initial,
     String actionLabel,
   ) async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
     var selectedName = initial;
     final form = GlobalKey<FormState>();
     return showDialog<String>(
