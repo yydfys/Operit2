@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-release-build-${{ github.ref }}
+  cancel-in-progress: true
+
+
 jobs:
   build-windows:
     runs-on: windows-2025
